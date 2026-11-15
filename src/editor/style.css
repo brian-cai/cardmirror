@@ -2196,13 +2196,11 @@ html.pmd-numbering-hidden #numbering-panel {
 .pmd-cite-underlined #ribbon .ribbon-cite-panel.style-preview .formatting-panel-cite {
   text-decoration: underline;
   text-decoration-thickness: var(--pmd-underline-size, auto);
-  text-decoration-color: var(--pmd-c-underline, currentColor);
 }
 
 #ribbon :is(.ribbon-formatting-panel, .ribbon-cite-panel).style-preview .formatting-panel-underline {
   text-decoration: underline;
   text-decoration-thickness: var(--pmd-underline-size, auto);
-  text-decoration-color: var(--pmd-c-underline, currentColor);
   font-weight: normal;
 }
 /* Clear and the card tools (Paste / Condense / Shrink) aren't styles —
@@ -2217,7 +2215,6 @@ html.pmd-numbering-hidden #numbering-panel {
 #ribbon :is(.ribbon-formatting-panel, .ribbon-cite-panel).style-preview .formatting-panel-emphasis {
   text-decoration: underline;
   text-decoration-thickness: var(--pmd-underline-size, auto);
-  text-decoration-color: var(--pmd-c-underline, currentColor);
   font-weight: normal;
   font-style: normal;
 }
@@ -3594,18 +3591,33 @@ code {
 /* StyleUnderline: just an underline. Per-style font size is driven
    by `--pmd-size-underline` (settings.displaySizes.underline), set
    on documentElement by `applyDisplaySizes` in index.ts. */
-/* Underline color: `--pmd-c-underline` is unset by default, so every
-   use falls back to what the line was before (the text color, or the
-   band foreground over a highlight). Accessibility -> Color overrides ->
-   "Underline" sets it, recoloring the line only, never the text.
-   Display-only. Hat / block heading underlines keep the heading color. */
+/* Analytic underline color: Accessibility -> Color overrides ->
+   "Analytic underline" sets `--pmd-c-analytic-underline` on the root;
+   it is unset by default. Analytics re-publish it as the inherited
+   `--pmd-analytic-underline`, so the underline rules below pick it up
+   only inside an analytic and fall back everywhere else (and when
+   unset) to what the line was before: the text color, or the band
+   foreground over a highlight. Recolors the line only, never the text.
+   Display-only. */
+.pmd-analytic,
+.pmd-analytic-mark {
+  --pmd-analytic-underline: var(--pmd-c-analytic-underline);
+}
 .ProseMirror u {
-  text-decoration-color: var(--pmd-c-underline, currentColor);
+  text-decoration-color: var(--pmd-analytic-underline, currentColor);
+}
+/* An analytic-styled run in body text sits INSIDE its underline span,
+   which paints the line, so the run re-declares the line over it (the
+   band technique below); transparent, i.e. no change, when unset. */
+:is(.pmd-underline, .pmd-emphasis, u) .pmd-analytic-mark {
+  text-decoration: underline;
+  text-decoration-thickness: var(--pmd-underline-size, auto);
+  text-decoration-color: var(--pmd-c-analytic-underline, transparent);
 }
 .pmd-underline {
   text-decoration: underline;
   text-decoration-thickness: var(--pmd-underline-size, auto);
-  text-decoration-color: var(--pmd-c-underline, currentColor);
+  text-decoration-color: var(--pmd-analytic-underline, currentColor);
   font-size: var(--pmd-run-font-size, var(--pmd-size-underline));
 }
 
@@ -3615,7 +3627,7 @@ code {
 .pmd-emphasis {
   text-decoration: underline;
   text-decoration-thickness: var(--pmd-underline-size, auto);
-  text-decoration-color: var(--pmd-c-underline, currentColor);
+  text-decoration-color: var(--pmd-analytic-underline, currentColor);
   font-size: var(--pmd-run-font-size, var(--pmd-size-emphasis));
 }
 
@@ -3686,7 +3698,6 @@ code {
 #editor.pmd-cite-underlined .pmd-cite {
   text-decoration: underline;
   text-decoration-thickness: var(--pmd-underline-size, auto);
-  text-decoration-color: var(--pmd-c-underline, currentColor);
 }
 
 #editor.pmd-underline-bold .pmd-underline {
@@ -4218,13 +4229,13 @@ body.pmd-override-shading [data-shading] {
   :is([data-highlight-band="light"], [data-shading-band="light"]) {
   text-decoration: underline;
   text-decoration-thickness: var(--pmd-underline-size, auto);
-  text-decoration-color: var(--pmd-c-underline, var(--pmd-c-band-fg-light));
+  text-decoration-color: var(--pmd-analytic-underline, var(--pmd-c-band-fg-light));
 }
 :is(.pmd-underline, .pmd-emphasis, #editor.pmd-cite-underlined .pmd-cite)
   :is([data-highlight-band="dark"], [data-shading-band="dark"]) {
   text-decoration: underline;
   text-decoration-thickness: var(--pmd-underline-size, auto);
-  text-decoration-color: var(--pmd-c-underline, var(--pmd-c-band-fg-dark));
+  text-decoration-color: var(--pmd-analytic-underline, var(--pmd-c-band-fg-dark));
 }
 
 /* Underlines follow font color (Appearance → Document typography; OFF by
@@ -13514,7 +13525,6 @@ html.pmd-undertag-bold .pmd-pane-editor .pmd-undertag-mark {
 }
 html.pmd-cite-underlined .pmd-pane-editor .pmd-cite {
   text-decoration: underline;
-  text-decoration-color: var(--pmd-c-underline, currentColor);
 }
 html.pmd-underline-bold .pmd-pane-editor .pmd-underline {
   font-weight: bold;
