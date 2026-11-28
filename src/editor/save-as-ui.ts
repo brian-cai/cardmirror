@@ -62,7 +62,14 @@ export interface SaveAsResult {
    *  box ticked), `freeze` them as heading text, or `remove` them. The
    *  presets read the `*DocNumbering` settings. */
   numbering: NumberingExportMode;
+  /** Which copy-for-others preset made this choice, if one did: Send
+   *  Doc, Read Doc or Marked Doc. Null for As-Is and Save Custom. A
+   *  preset copy saved to Word carries the "unread after the marker"
+   *  red as real colour (see bakesUnreadRedOnSave). */
+  presetCopy: PresetCopy | null;
 }
+
+export type PresetCopy = 'sendDoc' | 'readDoc' | 'markedDoc';
 
 export interface OpenSaveAsOptions {
   /** Initial filename suggestion (with or without an extension — the
@@ -244,6 +251,7 @@ class SaveAsModal {
           numbering: settings.get('sendDocNumbering'),
         },
         settings.get('sendDocPrefix'),
+        'sendDoc',
       ),
     );
     presets.appendChild(
@@ -262,6 +270,7 @@ class SaveAsModal {
           numbering: 'keep',
         },
         settings.get('readDocPrefix'),
+        'readDoc',
       ),
     );
     presets.appendChild(
@@ -279,6 +288,7 @@ class SaveAsModal {
           numbering: settings.get('markedDocNumbering'),
         },
         settings.get('markedDocPrefix'),
+        'markedDoc',
       ),
     );
     form.appendChild(presets);
@@ -355,6 +365,7 @@ class SaveAsModal {
       numbering: NumberingExportMode;
     },
     prefix = '',
+    presetCopy: PresetCopy | null = null,
   ): HTMLElement {
     const cell = document.createElement('div');
     cell.className = 'pmd-save-as-preset';
@@ -362,7 +373,7 @@ class SaveAsModal {
     btn.type = 'button';
     btn.className = 'pmd-save-as-btn pmd-save-as-btn-primary pmd-save-as-preset-btn';
     btn.textContent = title;
-    btn.addEventListener('click', () => this.confirmWith(opts, prefix));
+    btn.addEventListener('click', () => this.confirmWith(opts, prefix, presetCopy));
     cell.appendChild(btn);
     const caption = document.createElement('span');
     caption.className = 'pmd-save-as-preset-sub';
@@ -473,6 +484,7 @@ class SaveAsModal {
       numbering: NumberingExportMode;
     },
     prefix = '',
+    presetCopy: PresetCopy | null = null,
   ): void {
     const trimmed = this.filenameInput.value.trim();
     if (!trimmed) return;
@@ -482,6 +494,7 @@ class SaveAsModal {
       filename: usePrefix ? prefix + named : named,
       format: this.currentFormat,
       ...opts,
+      presetCopy,
     });
   }
 
