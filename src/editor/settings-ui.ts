@@ -3283,14 +3283,6 @@ function buildBodyFontEditor(): HTMLElement {
       if (font === current) opt.selected = true;
       return opt;
     }
-    // If the user's current selection isn't in any group (e.g., a
-    // saved-but-unavailable bundled font, or a name the user typed
-    // by hand), show it as a stand-alone option above the groups so
-    // it's still visible and re-selectable.
-    const currentInGroups = FONT_GROUPS.some((g) => g.fonts.includes(current));
-    if (!currentInGroups) {
-      select.appendChild(buildOption(current));
-    }
     for (const group of FONT_GROUPS) {
       const available = group.fonts.filter(isFontAvailable);
       if (available.length === 0) continue;
@@ -3299,14 +3291,23 @@ function buildBodyFontEditor(): HTMLElement {
       for (const font of available) og.appendChild(buildOption(font));
       select.appendChild(og);
     }
-    select.appendChild(buildOtherFontOption());
+    // A font the list does not offer (a name typed by hand, or a saved
+    // font this machine lacks) lives under "Other font...": the picker
+    // sits on that entry and the text box beside it holds the name.
+    const other = buildOtherFontOption();
+    const listed = [...select.options].some((o) => o.value === current);
+    if (custom.otherActive() || !listed) other.selected = true;
+    select.appendChild(other);
   }
 
+  const custom = attachCustomFontInput(wrap, select, 'bodyFont');
   populate();
-  attachCustomFontInput(wrap, select, 'bodyFont');
+  custom.sync();
 
   const unsubscribe = settings.subscribe(() => {
-    if (select.value !== settings.get('bodyFont')) populate();
+    if (custom.inSync()) return;
+    populate();
+    custom.sync();
   });
   registerRowCleanup(wrap, () => unsubscribe());
 
@@ -3348,10 +3349,6 @@ function buildUiFontEditor(): HTMLElement {
       if (font === current) opt.selected = true;
       return opt;
     }
-    const currentInGroups = FONT_GROUPS.some((g) => g.fonts.includes(current));
-    if (current !== '' && !currentInGroups) {
-      select.appendChild(buildOption(current));
-    }
     for (const group of FONT_GROUPS) {
       const available = group.fonts.filter(isFontAvailable);
       if (available.length === 0) continue;
@@ -3360,14 +3357,22 @@ function buildUiFontEditor(): HTMLElement {
       for (const font of available) og.appendChild(buildOption(font));
       select.appendChild(og);
     }
-    select.appendChild(buildOtherFontOption());
+    // As in the body-font picker: an unlisted font shows as "Other
+    // font..." with its name in the text box.
+    const other = buildOtherFontOption();
+    const listed = [...select.options].some((o) => o.value === current);
+    if (custom.otherActive() || !listed) other.selected = true;
+    select.appendChild(other);
   }
 
+  const custom = attachCustomFontInput(wrap, select, 'uiFont');
   populate();
-  attachCustomFontInput(wrap, select, 'uiFont');
+  custom.sync();
 
   const unsubscribe = settings.subscribe(() => {
-    if (select.value !== settings.get('uiFont')) populate();
+    if (custom.inSync()) return;
+    populate();
+    custom.sync();
   });
   registerRowCleanup(wrap, () => unsubscribe());
 
