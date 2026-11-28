@@ -6125,7 +6125,7 @@ export function buildEditorPlugins(targetUid?: string | null): Plugin[] {
         deleteWholeParagraphSelection(state, dispatch, view) ||
         backspaceAtTagStart(state, dispatch, view) ||
         backspaceAtFirstBodyStart(state, dispatch, view) ||
-        keepCursorInLeadingBlockOnBlockedMerge(state, dispatch, view) ||
+        neverThrow(keepCursorInLeadingBlockOnBlockedMerge)(state, dispatch, view) ||
         // Last: never let baseKeymap's selectNodeBackward node-select a
         // whole card / body at a card-adjacent boundary. neverThrow: PM
         // join shapes that cannot fit must no-op, not crash the key.
@@ -6135,7 +6135,7 @@ export function buildEditorPlugins(targetUid?: string | null): Plugin[] {
         deleteWholeParagraphSelection(state, dispatch, view) ||
         deleteAtTagEnd(state, dispatch, view) ||
         deleteAtContainerEnd(state, dispatch, view) ||
-        keepCursorInLeadingBlockOnBlockedMerge(state, dispatch, view) ||
+        neverThrow(keepCursorInLeadingBlockOnBlockedMerge)(state, dispatch, view) ||
         // Mirror of the Backspace guard: never forward-node-select a card/body.
         neverThrow(blockDeleteNodeSelect)(state, dispatch, view),
       Enter: (state, dispatch, view) =>
