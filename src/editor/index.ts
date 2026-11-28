@@ -643,10 +643,10 @@ installSpeechDocResolver(getHost());
 function refreshSpeechMarkBtn(): void {
   const resolver = getSpeechDocResolver();
   const speechUid = resolver.getSpeechUid();
-  const isSpeechDoc = !!view && speechUid === currentDocUid;
+  const isSpeechDoc = !!view && speechUid === singleDocHost.uid;
   // The button follows the FOCUSED doc — in multi-pane that's the focused
-  // pane, not `currentDocUid` (the hidden single-doc view). Comparing
-  // against currentDocUid left the pin unlit after marking a pane, so a
+  // pane, not `singleDocHost.uid` (the hidden single-doc view). Comparing
+  // against singleDocHost.uid left the pin unlit after marking a pane, so a
   // second click "to make it work" unmarked it.
   const activeIsSpeech = !!speechUid && speechUid === activeDocIdentity().sessionUid;
   if (speechMarkBtn) {
@@ -665,10 +665,10 @@ function refreshSpeechMarkBtn(): void {
  *  to every window. */
 function toggleMarkSingleDocAsSpeech(): void {
   const resolver = getSpeechDocResolver();
-  if (resolver.isSpeechByUid(currentDocUid)) {
+  if (resolver.isSpeechByUid(singleDocHost.uid)) {
     resolver.setSpeechByUid(null);
   } else {
-    resolver.setSpeechByUid(currentDocUid);
+    resolver.setSpeechByUid(singleDocHost.uid);
   }
 }
 
@@ -1216,7 +1216,7 @@ let multiDocSendToDropzone: (() => void) | null = null;
 let multiDocSendToStarred: (() => void) | null = null;
 let multiDocSendToRecipient: (() => void) | null = null;
 /** Filename plumbing for Save-As. In single-doc mode the module's
- *  `currentDocFilename` is the source of truth; in multi-doc each
+ *  `singleDocHost.filename` is the source of truth; in multi-doc each
  *  pane owns its own filename, so the shell installs these hooks
  *  to let Save-As read the focused pane's name and propagate the
  *  user's rename back into the chip. */
@@ -1301,7 +1301,7 @@ let multiDocGetOpenHandles: (() => unknown[]) | null = null;
  *  query responder. */
 function getThisWindowOpenHandles(): unknown[] {
   if (multiDocActive && multiDocGetOpenHandles) return multiDocGetOpenHandles();
-  return currentDocHandle != null ? [currentDocHandle] : [];
+  return singleDocHost.handle != null ? [singleDocHost.handle] : [];
 }
 /** Crash-recovery hook: load a recovered journal entry into the
  *  multi-pane workspace. The shell picks a slot (first empty, or
@@ -1590,14 +1590,14 @@ let collabUiModule: Promise<typeof import('./collab/collab-ui.js')> | null = nul
  *  here (e.g. its pane lives in another window). */
 function resolveDocFilename(uid: string): string | null {
   if (multiDocActive && multiDocGetFilenameForUid) return multiDocGetFilenameForUid(uid);
-  return uid === currentDocUid ? currentDocFilename : null;
+  return uid === singleDocHost.uid ? singleDocHost.filename : null;
 }
 
 /** A doc's file path on disk (desktop handles are path strings), or null. */
 function resolveDocPath(uid: string): string | null {
   const handle = multiDocActive && multiDocGetHandleForUid
     ? multiDocGetHandleForUid(uid)
-    : uid === currentDocUid ? currentDocHandle : null;
+    : uid === singleDocHost.uid ? singleDocHost.handle : null;
   return typeof handle === 'string' && handle ? handle : null;
 }
 
@@ -1606,7 +1606,7 @@ function resolveDocPath(uid: string): string | null {
  *  session (see checkSessionRejoinForOpenedDoc). */
 function resolveDocPersistentId(uid: string): string | null {
   if (multiDocActive && multiDocGetDocIdForUid) return multiDocGetDocIdForUid(uid);
-  return uid === currentDocUid ? currentDocId : null;
+  return uid === singleDocHost.uid ? singleDocHost.docId : null;
 }
 
 function loadCollabUi(): Promise<typeof import('./collab/collab-ui.js')> {
@@ -1691,13 +1691,13 @@ const collabDeps = {
     if (v) v.updateState(v.state.reconfigure({ plugins: buildEditorPlugins(uid) }));
   },
   // Name the (unsaved) session doc: window title, filename chip, and
-  // the save-as default all follow currentDocFilename. No handle — the
+  // the save-as default all follow singleDocHost.filename. No handle — the
   // first save still prompts for a location, pre-filled with this name.
   setDocTitle: (title: string) => {
     // Never clobber a doc the user has SAVED — their on-disk name wins
     // over a host's mid-session rename arriving through the meta map.
-    if (currentDocHandle) return;
-    currentDocFilename = title;
+    if (singleDocHost.handle) return;
+    singleDocHost.filename = title;
     updateWindowTitle();
   },
   // Joining a session opens a new unsaved doc IN THIS WINDOW — never
@@ -2301,20 +2301,7 @@ const ribbonContext: RibbonContext = {
   saveMarkedCards: () => {
     void runSaveMarkedCardsFlow();
   },
-  toggleAutosave: () => {
-    if (multiDocActive && multiDocToggleAutosave) {
-      multiDocToggleAutosave();
-      return;
-    }
-    const next = !settings.get('autosaveEnabled');
-    settings.set('autosaveEnabled', next);
-    // Remember the choice per-file so it survives close + reopen.
-    setAutosaveForPath(activeFile().handle, next);
-    // Turning autosave ON: secure write permission now, while this click's
-    // activation is fresh — autosave fires on a timer with no gesture to prompt
-    // from, so it relies on the grant being in place already.
-    if (next) void getHost().ensureWritable(activeFile().handle);
-  },
+  toggleAutosave: () => toggleAutosaveForActive(),
   newSpeechDocument: () => {
     if (multiDocNewSpeechDocument) {
       multiDocNewSpeechDocument();
@@ -2679,11 +2666,11 @@ async function onNewDocClicked(): Promise<void> {
   // against the new session.
   void clearCurrentJournal();
   mountView(makeNewDocBody());
-  currentDocFilename = null;
+  singleDocHost.filename = null;
   setCurrentDocHandle(null);
-  currentDocFormat = null;
-  currentDocUid = newSessionDocUid();
-  currentDocId = null; // new doc → minted on first save
+  singleDocHost.format = null;
+  singleDocHost.uid = newSessionDocUid();
+  singleDocHost.docId = null; // new doc → minted on first save
   markCurrentDocClean();
   syncSingleDocSpeechRegistration();
   // The fresh doc is conceptually still pristine, but the user
@@ -2713,11 +2700,11 @@ async function replaceWithSessionDoc(): Promise<boolean> {
   }
   void clearCurrentJournal();
   mountView(makeNewDocBody());
-  currentDocFilename = null;
+  singleDocHost.filename = null;
   setCurrentDocHandle(null);
-  currentDocFormat = null;
-  currentDocUid = newSessionDocUid();
-  currentDocId = null; // unsaved session copy → docId minted on first save
+  singleDocHost.format = null;
+  singleDocHost.uid = newSessionDocUid();
+  singleDocHost.docId = null; // unsaved session copy → docId minted on first save
   markCurrentDocClean();
   syncSingleDocSpeechRegistration();
   markNonPristineStarter();
@@ -3996,7 +3983,7 @@ systemDarkMedia.addEventListener('change', () => {
  *  override it back on. Off by default.
  *
  *  Deliberately does NOT call `updateWindowTitle`: at boot this
- *  runs before `currentDocFilename`'s module-level declaration
+ *  runs before `singleDocHost`'s module-level declaration
  *  executes (the apply functions live near the top of the module;
  *  the per-doc state near the bottom), so reading it through
  *  `activeFile()` would throw a TDZ ReferenceError. The chip's
@@ -6433,8 +6420,8 @@ function mountView(doc: PMNode, threads: Thread[] = []): void {
     doc,
     schema,
     // Single-doc/mobile main view: its uid is the session-owner identity when a
-    // session is active on this window (matches getOwnerUid = currentDocUid).
-    plugins: buildEditorPlugins(currentDocUid),
+    // session is active on this window (matches getOwnerUid = singleDocHost.uid).
+    plugins: buildEditorPlugins(singleDocHost.uid),
   });
   view = new EditorView(editorEl, {
     state,
@@ -6808,23 +6795,50 @@ export function releaseDocPath(handle: string): void {
   noteDocReleased(handle);
 }
 
-/** Remembers the file the user imported, so Save As can default to
- *  its name. Set on import, updated on Save / Save-As. */
-let currentDocFilename: string | null = null;
-/** Opaque host handle for the current single-doc file. Set on
- *  open (when the host hands one out) and on Save-As (when the user
- *  commits to a location). The "Save" command writes to this handle
- *  silently; absent → Save falls through to Save-As.
+/** The single-doc session's document host (document-host.ts): ONE
+ *  long-lived object, re-pointed at whichever document is open. It holds
+ *  what used to be the module-level `currentDoc*` values —
  *
- *  Mutated through `setCurrentDocHandle` so the cross-window
- *  duplicate-open guard stays in sync (Electron only): the helper
- *  releases the old path-claim and registers the new one with
- *  main, so opening the same file in a different window can
- *  detect + focus this window instead. */
-let currentDocHandle: unknown | null = null;
+ *    - `filename`: the file's name, so Save As can default to it; set
+ *      on import, updated on Save / Save As;
+ *    - `handle`: where Save writes silently (absent → Save falls through
+ *      to Save As); change it through `setCurrentDocHandle`;
+ *    - `format`: whether Save goes through `toDocx` or the native
+ *      serializer; null for a doc never saved;
+ *    - `uid`: the session id keying the crash-recovery journal,
+ *      regenerated whenever a fresh doc replaces the current one (New,
+ *      Open, recovery from a different journal);
+ *    - `docId`: the Learn layer's stable id — read from the file on
+ *      open, minted on first save or forked on Save As; null for a
+ *      never-saved doc (its annotations key to `uid` until
+ *      `ensureActiveDocId` rekeys them);
+ *
+ *  — plus the unsaved-changes flag and the journal + autosave debounces,
+ *  shared with the three-pane shell's per-record hosts. */
+const singleDocHost = new DocumentHost(
+  { uid: newSessionDocUid(), filename: null, handle: null, format: null, docId: null },
+  {
+    state: () => view?.state ?? null,
+    runAutosave: () => runAutosaveAttempt(),
+    // runAutosaveAttempt handles its own write errors, but a throw from
+    // its guard lines (before its try) used to reject the chain — after
+    // which every later run silently skipped and autosave was dead for
+    // the session while its button stayed lit.
+    onAutosaveCrash: (err) =>
+      reportAutosaveFailure(singleDocHost.displayName, err, {
+        promptConflict: () => void runSaveFlow(),
+      }),
+  },
+);
+/** Set the single-doc file handle (on open, when the host hands one
+ *  out, and on Save As). Goes through here so the cross-window
+ *  duplicate-open guard stays in sync (Electron only): the old
+ *  path-claim is released and the new one registered with main, so
+ *  opening the same file in a different window can detect + focus this
+ *  window instead. */
 function setCurrentDocHandle(next: unknown | null): void {
-  const prev = currentDocHandle;
-  currentDocHandle = next;
+  const prev = singleDocHost.handle;
+  singleDocHost.handle = next;
   // Keep the transclusion refresh resolver's view→docPath map current.
   if (view) setViewDocPath(view, typeof next === 'string' ? next : null);
   if (prev === next) return;
@@ -6832,33 +6846,16 @@ function setCurrentDocHandle(next: unknown | null): void {
   if (typeof next === 'string' && next) void registerDocPath(next);
   reportSingleDocWorkspace();
 }
-/** On-disk format of the current single-doc file. Drives whether
- *  "Save" routes through `toDocx` or `serializeNative`. `null` for
- *  brand-new docs that have never been saved. */
-let currentDocFormat: 'cmir' | 'docx' | null = null;
-/** Stable identifier for the active single-doc session. Keys the
- *  crash-recovery journal entry so a doc that's been edited but
- *  not saved is still recoverable after a hard kill. Regenerated
- *  whenever a fresh doc replaces the current one (New, Open,
- *  recovery from a different journal). */
-let currentDocUid: string = newSessionDocUid();
-
-/** Stable per-document UUID for the Learn annotation layer (SPEC §3.1).
- *  Read from the file on open; minted on first save (in-place) or forked
- *  on Save As; null for a never-saved doc (its annotations key to
- *  `currentDocUid` until first save, then `ensureActiveDocId` rekeys them).
- *  Single-doc only — multi-pane keeps the equivalent on each DocRecord. */
-let currentDocId: string | null = null;
 
 /** The active doc's persistent docId + session uid — mode-aware. In
  *  multi-pane this is the focused pane's record; in single-doc the
- *  module-level `currentDoc*` values. */
+ *  single-doc host's. */
 function activeDocIdentity(): { docId: string | null; sessionUid: string } {
   if (multiDocActive && multiDocGetFocusedFile) {
     const f = multiDocGetFocusedFile();
     if (f) return { docId: f.docId, sessionUid: f.uid };
   }
-  return { docId: currentDocId, sessionUid: currentDocUid };
+  return { docId: singleDocHost.docId, sessionUid: singleDocHost.uid };
 }
 
 /** Find the live view for a doc open anywhere in THIS window — any pane
@@ -6872,7 +6869,7 @@ function activeDocIdentity(): { docId: string | null; sessionUid: string } {
  *  otherwise. Single-doc has nothing to raise and ignores it. */
 function findViewForDocId(docId: string, opts?: { raise?: boolean }): EditorView | null {
   if (multiDocActive && multiDocFindViewForDocId) return multiDocFindViewForDocId(docId, opts);
-  return currentDocId === docId ? getActiveView() : null;
+  return singleDocHost.docId === docId ? getActiveView() : null;
 }
 
 /** Write the active doc's persistent docId back into its record
@@ -6882,7 +6879,7 @@ function setActiveDocId(docId: string): void {
     multiDocSetFocusedDocId(docId);
     return;
   }
-  currentDocId = docId;
+  singleDocHost.docId = docId;
 }
 
 /** Like setActiveDocId, but for the doc identified by `uid` (captured
@@ -6892,7 +6889,7 @@ function setDocIdFor(uid: string, docId: string): void {
     if (multiDocSetDocIdForUid) multiDocSetDocIdForUid(uid, docId);
     return;
   }
-  if (uid === currentDocUid) currentDocId = docId;
+  if (uid === singleDocHost.uid) singleDocHost.docId = docId;
 }
 
 /** The docId to ground new annotations against right now — the persistent
@@ -6949,7 +6946,7 @@ async function stampActiveFileDocId(docId: string): Promise<void> {
  *  and register the doc so the Learn "By file" view + open-in-context can
  *  find it. */
 function adoptDocId(docId: string | null, name: string, handle: unknown, format: 'cmir' | 'docx' | null): void {
-  currentDocId = docId;
+  singleDocHost.docId = docId;
   if (docId) {
     learnStore.registerDoc({ docId, path: typeof handle === 'string' ? handle : null, name, format });
   }
@@ -7049,31 +7046,6 @@ function markNonPristineStarter(): void {
   isPristineStarter = false;
 }
 
-/** The single-doc session's document host: one long-lived object whose
- *  identity is whichever document is open (the module globals). Owns the
- *  unsaved-changes flag (cleared on a successful save and on every doc
- *  swap), the journal + autosave debounces and the journal write — shared
- *  with the three-pane shell's per-record hosts (document-host.ts). */
-const singleDocHost = new DocumentHost({
-  identity: () => ({
-    uid: currentDocUid,
-    filename: currentDocFilename,
-    handle: currentDocHandle,
-    format: currentDocFormat,
-    docId: currentDocId,
-  }),
-  state: () => view?.state ?? null,
-  runAutosave: () => runAutosaveAttempt(),
-  // runAutosaveAttempt handles its own write errors, but a throw from
-  // its guard lines (before its try) used to reject the chain — after
-  // which every later run silently skipped and autosave was dead for
-  // the session while its button stayed lit.
-  onAutosaveCrash: (err) =>
-    reportAutosaveFailure(currentDocFilename ?? 'Untitled', err, {
-      promptConflict: () => void runSaveFlow(),
-    }),
-});
-
 function markCurrentDocDirty(): void {
   singleDocHost.noteEdit();
 }
@@ -7096,8 +7068,8 @@ function newSessionDocUid(): string {
 let registeredSingleDocUid: string | null = null;
 
 /** Reconcile the speech-doc resolver with the current `view` +
- *  `currentDocUid`. Call after any `mountView(...)` followed by a
- *  `currentDocUid = ...` reassignment. Idempotent: registering the
+ *  `singleDocHost.uid`. Call after any `mountView(...)` followed by a
+ *  `singleDocHost.uid = ...` reassignment. Idempotent: registering the
  *  same uid/view pair is a no-op; switching uids unregisters the
  *  old before registering the new. In Electron mode this also
  *  drives the main-process registry via IPC. The `onSliceLanded`
@@ -7109,14 +7081,14 @@ function syncSingleDocSpeechRegistration(): void {
   const resolver = getSpeechDocResolver();
   if (
     registeredSingleDocUid !== null &&
-    registeredSingleDocUid !== currentDocUid
+    registeredSingleDocUid !== singleDocHost.uid
   ) {
     resolver.unregisterView(registeredSingleDocUid);
   }
-  resolver.registerView(currentDocUid, view, {
+  resolver.registerView(singleDocHost.uid, view, {
     onSliceLanded: () => navPanel.applyMaxLevelToNewHeadings(),
   });
-  registeredSingleDocUid = currentDocUid;
+  registeredSingleDocUid = singleDocHost.uid;
 }
 
 /** Filename-to-format inference. Used when opening files and when
@@ -7400,11 +7372,11 @@ async function routeOpenedFile(opened: OpenedFile): Promise<void> {
   }
   // Single-doc within-window duplicate-open guard: if the file is
   // already the current doc, refuse and toast.
-  if (src.handle != null && (await isSameOpenHandle(currentDocHandle, src.handle))) {
+  if (src.handle != null && (await isSameOpenHandle(singleDocHost.handle, src.handle))) {
     const electron = getElectronHost();
     // Desktop: check the disk copy and offer Reload / Save mine if it
     // changed (onReopenRequested); the web can't, so it just says so.
-    if (electron?.reopenSelf && typeof currentDocHandle === 'string') await electron.reopenSelf(currentDocHandle);
+    if (electron?.reopenSelf && typeof singleDocHost.handle === 'string') await electron.reopenSelf(singleDocHost.handle);
     else showToast(`"${src.name}" is already open.`);
     return;
   }
@@ -7507,12 +7479,12 @@ function mountOpenedSingleDoc(args: {
   // mint a fresh uid for the new session.
   void clearCurrentJournal();
   mountView(args.docNode, args.docThreads);
-  currentDocFilename = args.name;
+  singleDocHost.filename = args.name;
   setCurrentDocHandle(args.handle ?? null);
-  currentDocFormat = args.format;
+  singleDocHost.format = args.format;
   // Restore this file's remembered autosave toggle (off if unknown).
   settings.set('autosaveEnabled', isAutosaveOnForPath(args.handle));
-  currentDocUid = newSessionDocUid();
+  singleDocHost.uid = newSessionDocUid();
   adoptDocId(args.docId, args.name, args.handle ?? null, args.format);
   // A recovered journal / salvaged copy mounts dirty (no on-disk file
   // to be in sync with), so closing prompts to save; a normal open is
@@ -7673,12 +7645,12 @@ async function loadFileInPlace(file: {
   }
   void clearCurrentJournal();
   mountView(docNode, docThreads);
-  currentDocFilename = file.filename;
+  singleDocHost.filename = file.filename;
   setCurrentDocHandle(file.handle);
-  currentDocFormat = file.format;
+  singleDocHost.format = file.format;
   // Restore this file's remembered autosave toggle (off if unknown).
   settings.set('autosaveEnabled', isAutosaveOnForPath(file.handle));
-  currentDocUid = newSessionDocUid();
+  singleDocHost.uid = newSessionDocUid();
   adoptDocId(docId, file.filename, file.handle, file.format);
   if (file.recovered) markCurrentDocDirty();
   else markCurrentDocClean();
@@ -7863,11 +7835,11 @@ const homeCallbacks: HomeScreenCallbacks = {
 function mountFreshBlankDoc(): void {
   void clearCurrentJournal();
   mountView(makeNewDocBody());
-  currentDocFilename = null;
+  singleDocHost.filename = null;
   setCurrentDocHandle(null);
-  currentDocFormat = null;
-  currentDocUid = newSessionDocUid();
-  currentDocId = null; // new doc → minted on first save
+  singleDocHost.format = null;
+  singleDocHost.uid = newSessionDocUid();
+  singleDocHost.docId = null; // new doc → minted on first save
   markCurrentDocClean();
   syncSingleDocSpeechRegistration();
   updateWindowTitle();
@@ -7899,7 +7871,7 @@ async function handleCloseDocToHomeInner(): Promise<void> {
   };
   // A co-edited doc gets the session-aware close first (keep resumable vs
   // end/leave), naming the doc.
-  const co = await resolveCoEditedClose(currentDocUid, currentDocFilename ?? '');
+  const co = await resolveCoEditedClose(singleDocHost.uid, singleDocHost.filename ?? '');
   if (co === 'cancel') return;
   if (co === 'keep') {
     // Session kept resumable — its record holds the content, so drop the
@@ -8082,14 +8054,14 @@ async function showFlashcardSource(
   if (!electron || !host.canSpawnWindow) {
     // Web: no separate windows — replace the doc here (unless it's
     // already current) and focus.
-    const isCurrent = typeof currentDocHandle === 'string' && currentDocHandle === req.path;
+    const isCurrent = typeof singleDocHost.handle === 'string' && singleDocHost.handle === req.path;
     await openInThisWindow(!isCurrent);
     return;
   }
 
   // 1 — the source IS this window's current doc: don't spawn a duplicate;
   // close the review and focus the already-open doc in place.
-  if (typeof currentDocHandle === 'string' && currentDocHandle === req.path) {
+  if (typeof singleDocHost.handle === 'string' && singleDocHost.handle === req.path) {
     await openInThisWindow(false);
     return;
   }
@@ -8126,7 +8098,7 @@ setShowInContextHandler((req, closeSession) => void showFlashcardSource(req, clo
 // every window (single-doc or multi-pane), unlike the OS-open listener.
 getElectronHost()?.onFocusAnchor(({ descriptor }) => {
   requestAnimationFrame(() =>
-    focusDescriptorInActiveView(descriptor, currentDocFilename || 'document'),
+    focusDescriptorInActiveView(descriptor, singleDocHost.filename || 'document'),
   );
 });
 
@@ -8251,12 +8223,12 @@ let lastWorkspaceEnabledSeen = settings.get('lastWorkspaceEnabled');
  *  funnels through it) and from `setCurrentDocHandle`. */
 function reportSingleDocWorkspace(): void {
   if (multiDocActive) return;
-  const path = typeof currentDocHandle === 'string' ? currentDocHandle : null;
-  const key = `${path ?? ''}|${currentDocFilename ?? ''}|${currentDocFormat ?? ''}`;
+  const path = typeof singleDocHost.handle === 'string' ? singleDocHost.handle : null;
+  const key = `${path ?? ''}|${singleDocHost.filename ?? ''}|${singleDocHost.format ?? ''}`;
   if (key === lastReportedWorkspaceKey) return;
   lastReportedWorkspaceKey = key;
   reportWindowWorkspace('windows', [
-    { path, filename: currentDocFilename, format: currentDocFormat },
+    { path, filename: singleDocHost.filename, format: singleDocHost.format },
   ]);
 }
 
@@ -8322,7 +8294,7 @@ async function restoreWorkspace(snapshot: WorkspaceSnapshot): Promise<number> {
   let missing = 0;
   let inPlaceAvailable = isPristineStarter;
   for (const doc of wanted) {
-    if (currentDocHandle != null && (await isSameOpenHandle(currentDocHandle, doc.path))) {
+    if (singleDocHost.handle != null && (await isSameOpenHandle(singleDocHost.handle, doc.path))) {
       continue;
     }
     let takenByOther = false;
@@ -8426,7 +8398,7 @@ async function openRecentInPlace(recent: RecentFile): Promise<void> {
     // as free, so without this a recent pointing at the doc behind the
     // home screen would mint a duplicate window.) Hiding home lands the
     // user on the doc they asked for.
-    if (currentDocHandle != null && (await isSameOpenHandle(currentDocHandle, file.handle))) {
+    if (singleDocHost.handle != null && (await isSameOpenHandle(singleDocHost.handle, file.handle))) {
       homeScreen.hide();
       return;
     }
@@ -8483,17 +8455,17 @@ async function createSpeechDocInPlace(): Promise<boolean> {
     : makeNewDocBody();
   void clearCurrentJournal();
   mountView(docNode);
-  currentDocFilename = null;
+  singleDocHost.filename = null;
   setCurrentDocHandle(null);
-  currentDocFormat = null;
-  currentDocUid = newSessionDocUid();
-  currentDocId = null; // new doc → minted on first save
+  singleDocHost.format = null;
+  singleDocHost.uid = newSessionDocUid();
+  singleDocHost.docId = null; // new doc → minted on first save
   markCurrentDocClean();
   syncSingleDocSpeechRegistration();
   markNonPristineStarter();
   updateWindowTitle();
   // Mark this new doc as the speech doc for the session.
-  getSpeechDocResolver().setSpeechByUid(currentDocUid);
+  getSpeechDocResolver().setSpeechByUid(singleDocHost.uid);
   // Cursor into the paragraph below the Pocket, as the spawned-window and
   // multi-pane paths do. Left inside the Pocket, the first ` snapped the
   // card to the nearest boundary — ABOVE the speech's header.
@@ -8531,7 +8503,7 @@ function activeFile(): { filename: string | null; handle: unknown | null; format
     // looking at.
     return { filename: null, handle: null, format: null };
   }
-  return { filename: currentDocFilename, handle: currentDocHandle, format: currentDocFormat };
+  return { filename: singleDocHost.filename, handle: singleDocHost.handle, format: singleDocHost.format };
 }
 
 /** Apply a save result back into the active file's record — chip
@@ -8551,10 +8523,10 @@ function commitSaveResultFor(uid: string, filename: string, handle: unknown | nu
   if (multiDocActive) {
     if (multiDocSetFileForUid) multiDocSetFileForUid(uid, { filename, handle, format });
     else multiDocSetFocusedFile?.({ filename, handle, format });
-  } else if (uid === currentDocUid) {
-    currentDocFilename = filename;
+  } else if (uid === singleDocHost.uid) {
+    singleDocHost.filename = filename;
     setCurrentDocHandle(handle);
-    currentDocFormat = format;
+    singleDocHost.format = format;
   } else {
     console.warn('[save] result for a doc no longer mounted; identity not updated');
   }
@@ -8596,7 +8568,7 @@ function pushSingleDocInfo(): void {
   // Only push for the single-doc layout's main view. Multi-pane
   // pushes per-record from its own filename-change hooks.
   if (registeredSingleDocUid === null) return;
-  void electronHost.docInfoUpdate(registeredSingleDocUid, currentDocFilename);
+  void electronHost.docInfoUpdate(registeredSingleDocUid, singleDocHost.filename);
 }
 
 /** Last path pushed to main for the macOS title-bar proxy icon.
@@ -9556,13 +9528,13 @@ function installWindowSleepClient(): void {
 /** Why this window can't rest right now, or null when it can. */
 function sleepBlocker(): string | null {
   if (!view || multiDocActive) return 'no single-document editor';
-  if (isPristineStarter || typeof currentDocHandle !== 'string' && !currentDocDirty && !currentDocFilename) return 'nothing open';
+  if (isPristineStarter || typeof singleDocHost.handle !== 'string' && !singleDocHost.dirty && !singleDocHost.filename) return 'nothing open';
   if (isAnyOverlayOpen()) return 'a dialog is open';
   if (getTimerStateNow().running) return 'the timer is running';
   if (aiActivitiesInFlight() > 0) return 'an AI task is running';
   if (document.body.classList.contains('pmd-voice-listening')) return 'voice control is listening';
   if (collabCopresenceFor(activeDocIdentity().sessionUid)) return 'a co-editing session is open';
-  if (getSpeechDocResolver().getSpeechUid?.() === currentDocUid) return 'this is the speech doc';
+  if (getSpeechDocResolver().getSpeechUid?.() === singleDocHost.uid) return 'this is the speech doc';
   return null;
 }
 
@@ -9577,21 +9549,21 @@ async function buildSleepSnapshot(): Promise<import('./host/types.js').SpawnWind
     return null;
   }
   const v = view!;
-  console.log(`[cardmirror] window-sleep: resting (unsaved=${currentDocDirty})`);
-  if (currentDocDirty) await runJournalWrite();
+  console.log(`[cardmirror] window-sleep: resting (unsaved=${singleDocHost.dirty})`);
+  if (singleDocHost.dirty) await runJournalWrite();
   const bytes = await serializeNativeAsync(v.state.doc, {
     threads: Array.from(getCommentsState(v.state).threads.values()),
-    ...(currentDocId ? { docId: currentDocId } : {}),
+    ...(singleDocHost.docId ? { docId: singleDocHost.docId } : {}),
   });
-  const recoveredFrom = recoveredDraftJournalSavedAt(currentDocUid);
+  const recoveredFrom = recoveredDraftJournalSavedAt(singleDocHost.uid);
   const scroller = document.getElementById('app');
   return {
-    filename: currentDocFilename ?? 'Untitled',
+    filename: singleDocHost.filename ?? 'Untitled',
     bytes,
-    handle: typeof currentDocHandle === 'string' ? currentDocHandle : null,
-    format: currentDocFormat,
-    uid: currentDocUid,
-    markDirty: currentDocDirty,
+    handle: typeof singleDocHost.handle === 'string' ? singleDocHost.handle : null,
+    format: singleDocHost.format,
+    uid: singleDocHost.uid,
+    markDirty: singleDocHost.dirty,
     ...(recoveredFrom ? { recoveredFromSavedAt: recoveredFrom } : {}),
     restoreView: {
       scrollTop: scroller?.scrollTop ?? 0,
@@ -9839,7 +9811,7 @@ function flashSavedGlyph(el: HTMLElement): void {
  *  on). Both manual saves and autosaves call this. Reads via
  *  `autosaveStateForActive` so multi-pane's per-DocRecord flag is
  *  consulted in addition to the single-doc transient setting. */
-function flashSaveSuccess(): void {
+export function flashSaveSuccess(): void {
   flashSavedGlyph(exportBtn);
   if (autosaveBtn && autosaveStateForActive()) {
     flashSavedGlyph(autosaveBtn);
@@ -10061,14 +10033,30 @@ function refreshAutosaveBtn(): void {
   registerRibbonTooltip({ el: autosaveBtn, label });
 }
 
+/** Flip autosave for the active document — the ribbon button and the
+ *  Toggle Autosave command both land here. */
+function toggleAutosaveForActive(): void {
+  if (multiDocActive && multiDocToggleAutosave) {
+    multiDocToggleAutosave();
+    return;
+  }
+  const next = !settings.get('autosaveEnabled');
+  settings.set('autosaveEnabled', next);
+  // Remember the choice per-file so it survives close + reopen.
+  setAutosaveForPath(activeFile().handle, next);
+  // Turning autosave ON: secure write permission now, while this click's
+  // activation is fresh — autosave fires on a timer with no gesture to prompt
+  // from, so it relies on the grant being in place already.
+  if (next) void getHost().ensureWritable(activeFile().handle);
+}
+
 if (autosaveBtn) {
   autosaveBtn.addEventListener('mousedown', (e) => e.preventDefault());
   autosaveBtn.addEventListener('click', () => {
-    if (multiDocActive && multiDocToggleAutosave) {
-      multiDocToggleAutosave();
-      return;
-    }
-    settings.set('autosaveEnabled', !settings.get('autosaveEnabled'));
+    // Same path as the Toggle Autosave command. The button used to flip
+    // the setting on its own, without recording the per-file choice, so
+    // autosave turned on here was forgotten on reopen and layout switch.
+    toggleAutosaveForActive();
   });
   // Initial state + live updates as the setting / focused doc changes.
   refreshAutosaveBtn();
@@ -10310,7 +10298,7 @@ async function handleUserCloseRequestInner(
   // Single-doc: a co-edited doc gets the session-aware close (keep resumable vs
   // end/leave), naming the doc.
   {
-    const co = await resolveCoEditedClose(currentDocUid, currentDocFilename ?? '');
+    const co = await resolveCoEditedClose(singleDocHost.uid, singleDocHost.filename ?? '');
     if (co === 'cancel') {
       // Backed out of the session-aware close — clear any pending app-quit
       // intent so a later ordinary window close doesn't terminate the app on
@@ -11378,7 +11366,7 @@ function restoreSleptView(rv: { scrollTop: number; anchor: number; head: number 
   requestAnimationFrame(() => {
     const scroller = document.getElementById('app');
     if (scroller) scroller.scrollTop = rv.scrollTop;
-    console.log(`[cardmirror] window-sleep: woke (unsaved=${currentDocDirty})`);
+    console.log(`[cardmirror] window-sleep: woke (unsaved=${singleDocHost.dirty})`);
     void getElectronHost()?.sleepWoke?.();
   });
 }
@@ -11428,11 +11416,15 @@ async function mountFromSpawnPayload(
       docId = result.docId;
     }
     mountView(docNode, docThreads);
-    currentDocFilename = payload.filename;
+    singleDocHost.filename = payload.filename;
     rememberJournaledBase(payload.handle, (payload as { diskBase?: DiskBase }).diskBase);
     setCurrentDocHandle(payload.handle);
-    currentDocFormat = format;
-    currentDocUid = payload.uid ?? newSessionDocUid();
+    singleDocHost.format = format;
+    // Restore this file's remembered autosave toggle, as an ordinary open
+    // does: a document arriving from another window or layout used to
+    // come up with autosave off whatever the user had chosen for it.
+    settings.set('autosaveEnabled', isAutosaveOnForPath(payload.handle));
+    singleDocHost.uid = payload.uid ?? newSessionDocUid();
     // A mode-switch respawn of a recovered, not-yet-saved draft re-marks it
     // here so the stale-overwrite guard + autosave hold-off survive the move
     // into this window.
@@ -11456,7 +11448,7 @@ async function mountFromSpawnPayload(
       // broadcast `speech:changed` to every window, including the
       // originator, so the per-window banner + ribbon button
       // reflect the new state.
-      getSpeechDocResolver().setSpeechByUid(currentDocUid);
+      getSpeechDocResolver().setSpeechByUid(singleDocHost.uid);
       // Position the cursor inside the empty paragraph below the
       // Pocket header (when the speech doc was created WITH a
       // header) so the user can start typing / receiving sends
@@ -11704,9 +11696,9 @@ async function journalAllForModeSwitch(): Promise<ModeSwitchDoc[]> {
   // A failed journal must abort the switch (the caller's catch reverts
   // and tells the user) instead of reloading as if the doc were safe.
   if (!(await runJournalWrite())) {
-    throw new Error(`the recovery copy of "${currentDocFilename ?? 'Untitled'}" could not be written`);
+    throw new Error(`the recovery copy of "${singleDocHost.displayName}" could not be written`);
   }
-  return [{ uid: currentDocUid, dirty: singleDocHost.dirty }];
+  return [{ uid: singleDocHost.uid, dirty: singleDocHost.dirty }];
 }
 
 /** Startup recovery — read any unsaved journals from the previous
@@ -12205,15 +12197,19 @@ async function applyRecovery(
     return;
   }
   mountView(parsed.doc, parsed.threads.length > 0 ? parsed.threads : undefined);
-  currentDocFilename = entry.filename;
+  singleDocHost.filename = entry.filename;
   // The journal's on-disk baseline rides into the path registration so
   // main can tell whether the file moved while the app was down.
   rememberJournaledBase(entry.handle, entry.diskBase);
   setCurrentDocHandle(entry.handle);
-  currentDocFormat = entry.format;
+  singleDocHost.format = entry.format;
+  // Restore the file's remembered autosave toggle (see the spawn path).
+  // A recovered, not-yet-saved draft still cannot autosave until its
+  // first manual save (autosaveBlockedForRecoveredDraft).
+  settings.set('autosaveEnabled', isAutosaveOnForPath(entry.handle));
   // Reuse the original uid so a re-crash overwrites the same
   // journal slot (rather than accumulating new ones).
-  currentDocUid = entry.uid;
+  singleDocHost.uid = entry.uid;
   // Restore the Learn doc id from the recovered bytes so flashcards
   // re-associate (and a never-saved doc's cards stay keyed to the
   // reused uid above). adoptDocId registers it when present.
