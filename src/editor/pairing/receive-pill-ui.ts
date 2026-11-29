@@ -11,14 +11,14 @@
  * driven by the main poller; this is purely display + drag-out.
  */
 
-import { appendReceiveRowContent } from './receive-row.js';
+import { appendInviteRowContent, appendReceiveRowContent } from './receive-row.js';
+import { openInboxModal } from './inbox-modal.js';
 import { Slice } from 'prosemirror-model';
 import type { EditorView } from 'prosemirror-view';
 import { dragController, type DragItem } from '../drag-controller.js';
 import { schema } from '../../schema/index.js';
 import { setIcon } from '../icons';
 import { typeBadge, dropzoneDragLevel, previewRowButton } from '../dropzone-ui.js';
-import { openCardPreview } from '../card-preview-modal.js';
 import { isAnyOverlayOpen } from '../overlay-stack.js';
 import { settings } from '../settings.js';
 import {
@@ -133,6 +133,26 @@ export class ReceivePillController {
       void inboxStore.clear();
     });
     this.actionsLi.appendChild(this.clearEl);
+    // Inbox: everything received, in one window — click through the
+    // items, preview each at full size, keep notes (inbox-modal.ts).
+    // Always offered: an empty inbox says so.
+    const inboxEl = document.createElement('button');
+    inboxEl.type = 'button';
+    inboxEl.className = 'pmd-receive-action pmd-receive-inbox';
+    inboxEl.title = 'Open your inbox: read through everything you have received and keep notes';
+    const inboxIcon = document.createElement('span');
+    inboxIcon.className = 'pmd-send-action-icon';
+    setIcon(inboxIcon, 'mail');
+    inboxEl.appendChild(inboxIcon);
+    const inboxLabel = document.createElement('span');
+    inboxLabel.textContent = 'Inbox';
+    inboxEl.appendChild(inboxLabel);
+    inboxEl.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.setOpen(false);
+      this.openInbox();
+    });
+    this.actionsLi.appendChild(inboxEl);
     if (collabSettingsAvailable()) {
       const relay = relaySwitchButton('pmd-receive-action');
       if (relay) this.actionsLi.appendChild(relay);
@@ -341,9 +361,21 @@ export class ReceivePillController {
       const canJoin = collabEnabled() && collabSessionJoinPrompt() !== null;
       if (this.joinSessionEl) this.joinSessionEl.hidden = !canJoin;
       if (this.clearEl) this.clearEl.hidden = total === 0;
-      this.actionsLi.hidden = !canJoin && total === 0 && !collabSettingsAvailable();
+      // The Inbox button is always there, so the row always shows.
+      this.actionsLi.hidden = false;
       this.listEl.appendChild(this.actionsLi);
     }
+  }
+
+  /** Open the Inbox window, on `selectId` if given. */
+  private openInbox(selectId?: string): void {
+    openInboxModal(
+      {
+        metaFor: (item) => `${resolveSender(item)} · ${relTime(item.receivedAt)}`,
+        sessionBadge: SESSION_BADGE_LABEL,
+      },
+      selectId,
+    );
   }
 
   private renderRow(item: InboxItem): HTMLLIElement {
@@ -356,16 +388,14 @@ export class ReceivePillController {
     const metaText = `${resolveSender(item)} · ${relTime(item.receivedAt)}`;
     appendReceiveRowContent(row, item, metaText);
 
-    // Look before you insert: a full-size read-only preview with Copy.
-    const subtitle = metaText;
+    // Look before you insert: the Inbox, opened on this card — the
+    // full-size read-only view with Copy, plus the rest of what was
+    // received and the notes box.
     row.appendChild(
-      previewRowButton(() =>
-        openCardPreview({
-          title: item.subject ? `${item.subject} — ${item.label}` : item.label,
-          subtitle,
-          sliceJson: item.sliceJson,
-        }),
-      ),
+      previewRowButton(() => {
+        this.setOpen(false);
+        this.openInbox(item.id);
+      }),
     );
 
     const del = document.createElement('button');
@@ -660,11 +690,10 @@ export function relTime(ts: number): string {
   return `${day}d ago`;
 }
 
-/** Open the most-recently-received card in the preview (the same
- *  preview a row's Preview button opens) without inserting anything —
- *  the keyboard twin of Insert Received Card. False when the inbox is
- *  empty or the payload cannot be rebuilt (the preview toasts for the
- *  latter itself). Works with the home screen up: nothing is written. */
+/** Open the Inbox on the most-recently-received item (what a row's
+ *  Preview button opens, for the newest row) without inserting anything
+ *  — the keyboard twin of Insert Received Card. False when the inbox is
+ *  empty. Works with the home screen up: nothing is written. */
 export const NOTHING_RECEIVED_MESSAGE = 'Nothing received yet.';
 export function previewMostRecentReceived(): boolean {
   const item = inboxStore.list().at(-1);
@@ -672,11 +701,14 @@ export function previewMostRecentReceived(): boolean {
     showToast(NOTHING_RECEIVED_MESSAGE);
     return false;
   }
-  return openCardPreview({
-    title: item.label,
-    subtitle: `${resolveSender(item)} · ${relTime(item.receivedAt)}`,
-    sliceJson: item.sliceJson,
-  });
+  openInboxModal(
+    {
+      metaFor: (it) => `${resolveSender(it)} · ${relTime(it.receivedAt)}`,
+      sessionBadge: SESSION_BADGE_LABEL,
+    },
+    item.id,
+  );
+  return true;
 }
 
 // ---- Session invite grouping ---------------------------------------
