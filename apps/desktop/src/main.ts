@@ -128,6 +128,7 @@ import {
   recordDiskStateFromDisk,
   refreshOwnedBaseline,
   claimBaseline,
+  contentStillMatchesBaseline,
   releaseBaseline,
   releaseBaselinesForWindow,
   baselineFor,
@@ -3282,9 +3283,15 @@ const diskWatch = createDiskWatch({
     ownedBaselines()
       .map((b) => ({ path: b.path, owner: b.owner, state: { mtimeMs: b.state.mtimeMs, size: b.state.size } })),
   onChanged: (change) => {
-    const win = BrowserWindow.fromId(change.owner);
-    if (!win || win.isDestroyed()) return;
-    win.webContents.send('host:disk-changed', { path: change.path, mtimeMs: change.mtimeMs, size: change.size });
+    // Stat-only up to here. A sync client touching the timestamp of a
+    // file whose content is still what CardMirror wrote is not a change
+    // worth a notice: compare content before telling the window.
+    void contentStillMatchesBaseline(change.path, change.owner).then((unchanged) => {
+      if (unchanged) return;
+      const win = BrowserWindow.fromId(change.owner);
+      if (!win || win.isDestroyed()) return;
+      win.webContents.send('host:disk-changed', { path: change.path, mtimeMs: change.mtimeMs, size: change.size });
+    });
   },
 });
 
