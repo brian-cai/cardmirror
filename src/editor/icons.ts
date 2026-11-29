@@ -43,6 +43,8 @@ export type IconName =
   | 'minus'
   | 'read-mode'
   | 'nav-toggle'
+  | 'grip'
+  | 'shelf'
   | 'comments'
   | 'shortcuts'
   | 'timer'
