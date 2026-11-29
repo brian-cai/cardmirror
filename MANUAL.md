@@ -1687,6 +1687,12 @@ edition's mobile layout has neither.
      teammates (they see it under Suggested by teammates and can add it);
      only groups where everyone is on the team list can be suggested.
      Groups are never suggested unless you switch this on.
+   - **Export contacts… / Import contacts…** (under the Recipients list)
+     save some or all of your recipients to a file, and add the
+     recipients in such a file that you don't already have. Export asks
+     who to include, with everyone ticked to start. Import never removes
+     or renames anyone you already have. Groups, stars and "hidden" are
+     not part of the file.
    - **Star** one recipient or group to make it the target of the
      one-keystroke commands mentioned below (starring another moves the
      star).
