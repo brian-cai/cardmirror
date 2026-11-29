@@ -18,6 +18,7 @@
  * load-in-place logic.
  */
 
+import { appVersion } from './install-info.js';
 import {
   listRecents,
   subscribeRecents,
@@ -169,6 +170,12 @@ class HomeScreen {
     const title = document.createElement('h1');
     title.className = 'pmd-home-title';
     title.textContent = 'CardMirror';
+    // The version, small and grey, right after the name.
+    const version = document.createElement('span');
+    version.className = 'pmd-home-version';
+    version.textContent = `v${appVersion}`;
+    version.title = `CardMirror version ${appVersion}`;
+    title.appendChild(version);
     header.appendChild(title);
     // Which CardMirror this is: the fork's 1.15.x reads as older than the
     // original's, so say so quietly under the title. Lite has its own name.
