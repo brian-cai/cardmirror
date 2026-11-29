@@ -72,7 +72,7 @@ class RelayClient {
   async send(
     recipientCodes: string[],
     item: SendItem,
-    opts?: { via?: string; minReceiverVersion?: string },
+    opts?: { via?: string; minReceiverVersion?: string; subject?: string },
   ): Promise<SendResult> {
     const targets = Array.from(new Set(recipientCodes.filter(Boolean)));
     if (targets.length === 0) return { ok: 0, fail: 0, authFail: 0 };
@@ -88,6 +88,7 @@ class RelayClient {
             item,
             via: opts?.via,
             minReceiverVersion: opts?.minReceiverVersion,
+            subject: opts?.subject,
           });
           if (res.ok > 0) recordSend(targets, opts?.via);
           // Nothing got through and the relay didn't refuse it: unreachable
@@ -107,6 +108,7 @@ class RelayClient {
         item,
         via: opts?.via,
         minReceiverVersion: opts?.minReceiverVersion,
+        subject: opts?.subject,
       });
       // Delivered somewhere: count it toward who you send to most.
       if ((res?.ok ?? 0) > 0) recordSend(targets, opts?.via);

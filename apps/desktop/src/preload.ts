@@ -84,6 +84,8 @@ interface PairingSendIpc {
   recipientCodes: string[];
   item: { label: string; type: string; sliceJson: unknown };
   via?: string;
+  minReceiverVersion?: string;
+  subject?: string;
 }
 interface PairingInboxItemIpc {
   id: string;
@@ -93,6 +95,7 @@ interface PairingInboxItemIpc {
   senderName: string;
   senderCode: string;
   via?: string;
+  subject?: string;
   receivedAt: number;
   read: boolean;
 }

@@ -12,6 +12,7 @@
  * button otherwise.
  */
 
+import { promptSendCustom, promptSendSubject } from './send-custom-ui.js';
 import { Fragment, Slice } from 'prosemirror-model';
 import { flattenSelfRefsInSlice } from '../self-transclusion.js';
 import type { EditorView } from 'prosemirror-view';
@@ -165,6 +166,8 @@ export class SendPillController {
   /** Click-open search box (filters the rows; Enter sends to the top one). */
   private searchEl: HTMLInputElement | null = null;
   private getFocusedView: () => EditorView | null = () => null;
+  /** Each row's subject pencil → its row. */
+  private subjectPencils = new Map<HTMLElement, HTMLElement>();
 
   mount(opts: SendPillMountOptions): void {
     if (opts.getFocusedView) this.getFocusedView = opts.getFocusedView;
@@ -233,6 +236,17 @@ export class SendPillController {
         // Hovering the pill: it becomes the winning surface (dy 0). Once
         // expanded, resolve which target row the pointer is over.
         if (this.expanded) {
+          // The pencil sits inside its row, so it is checked first.
+          const pencil = this.subjectPencilAt(clientX, clientY);
+          const pencilTarget = pencil ? this.targets.get(this.subjectPencils.get(pencil)!) : undefined;
+          if (pencil && pencilTarget) {
+            return {
+              el: pencil,
+              insertPos: 0,
+              dy: 0,
+              absorb: (items) => void this.sendItemsWithSubject(items, pencilTarget),
+            };
+          }
           const targetEl = this.targetRowAt(clientX, clientY);
           if (targetEl) {
             const target = this.targets.get(targetEl);
@@ -281,13 +295,19 @@ export class SendPillController {
         // falling through to the controller's "insert into the doc" path.
         return { el: this.bar, insertPos: 0, dy: 0, absorb: () => {} };
       },
-      highlight: (el) => {
-        if (el === null) {
+      highlight: (hit) => {
+        if (hit === null) {
           this.collapse();
           return;
         }
         this.expand();
         this.clearRowHighlight();
+        // Over a pencil: everything below treats it as its row (so the
+        // row lights up and the flyout logic holds), and the pencil
+        // itself lights up on top of that.
+        const pencilRow = hit instanceof HTMLElement ? this.subjectPencils.get(hit) : undefined;
+        const el = pencilRow ?? hit;
+        if (pencilRow) (hit as HTMLElement).classList.add('pmd-send-target-subject-hot');
         // Sticky reveal: hovering the zone (or any flyout row) shows the
         // flyout; crossing bar/gap space on the way over KEEPS it shown
         // (the old hide-on-anything-else made it vanish the moment the
@@ -422,6 +442,7 @@ export class SendPillController {
     this.panel.innerHTML = '';
     this.targets.clear();
     this.recentRows.clear();
+    this.subjectPencils.clear();
 
 
     // Click-open search (CSS hides it during a drag, when typing can't
@@ -734,31 +755,24 @@ export class SendPillController {
     showToast(`Added ${name || `…${code.slice(-6)}`} to recipients`);
   }
 
-  /** Drag-drop on "send by code": capture the slices FIRST (the doc can
-   *  change while the prompt is open), then ask for the code and send —
-   *  a one-off send, no contact saved. */
+  /** Drag-drop on "Send custom": capture the slices FIRST (the doc can
+   *  change while the dialog is open), then ask who and with what
+   *  subject (send-custom-ui.ts) and send. A pasted code is a one-off:
+   *  no contact is saved. One subject covers the whole send, so it goes
+   *  on every item when the send could not be bundled into one. */
   private async sendItemsByCode(items: SendItem[]): Promise<void> {
-    const raw = await promptForText({
-      message: 'Send to a send code',
-      detail: 'Paste the send code to send this to (cmk1.…). One-off — this does not save a contact.',
-      placeholder: 'cmk1.…',
-    });
-    if (raw == null) return;
-    const code = normalizePairingCode(raw);
-    if (!looksLikePairingCode(code)) {
-      showToast('That does not look like a send code');
-      return;
-    }
+    const choice = await promptSendCustom(items);
+    if (!choice) return;
     let ok = 0;
     let fail = 0;
     let authFail = 0;
     for (const si of items) {
-      const res = await relayClient.send([code], si);
+      const res = await relayClient.send(choice.codes, si, choice.subject ? { subject: choice.subject } : undefined);
       ok += res.ok;
       fail += res.fail;
       authFail += res.authFail;
     }
-    showToast(sendOutcomeToast(`…${code.slice(-6)}`, { ok, fail, authFail }));
+    showToast(sendOutcomeToast(choice.toastLabel, { ok, fail, authFail }));
   }
 
   /** Append the per-contact "Invite" button. Hidden by CSS until the pill
@@ -897,6 +911,17 @@ export class SendPillController {
     name.textContent = label;
     name.title = label;
     row.appendChild(name);
+    // Pencil — shown only while a card is being dragged over the pill
+    // (CSS). Dropping ON it sends to this row's recipients like a drop
+    // on the row, but asks for a subject first. Pushed to the row's far
+    // end, after whatever a group or click-mode adds.
+    const pencil = document.createElement('span');
+    pencil.className = 'pmd-send-target-subject';
+    pencil.title = 'Drop here to add a subject before sending';
+    pencil.setAttribute('aria-hidden', 'true');
+    setIcon(pencil, 'edit');
+    row.appendChild(pencil);
+    this.subjectPencils.set(pencil, row);
     this.targets.set(row, { codes, label: toastLabel, via });
     // Click-open mode: clicking the row sends (its invite button, which
     // stops propagation, still invites).
@@ -909,6 +934,40 @@ export class SendPillController {
       if (this.inviteMode && !this.recentRows.has(row)) this.sendFromRow(row);
     });
     return row;
+  }
+
+  /** The pencil under the pointer, if any (same top-layer rule as rows). */
+  private subjectPencilAt(x: number, y: number): HTMLElement | null {
+    const inFlyout = this.overRecentFlyout(x, y);
+    for (const [pencil, row] of this.subjectPencils) {
+      if (inFlyout !== this.recentRows.has(row)) continue;
+      if (pointInRect(pencil.getBoundingClientRect(), x, y)) return pencil;
+    }
+    return null;
+  }
+
+  /** A drop on a row's pencil: capture the slices FIRST (the doc can
+   *  change while the dialog is open), ask for the subject, then send
+   *  exactly as a drop on the row would. Cancel sends nothing. */
+  private async sendItemsWithSubject(items: DragItem[], target: SendTarget): Promise<void> {
+    if (target.codes.length === 0) {
+      showToast('That group has no recipients yet');
+      return;
+    }
+    const sendItems = this.captureSendItems(items);
+    if (sendItems.length === 0) return;
+    const subject = await promptSendSubject(sendItems, { label: target.label, via: target.via });
+    if (subject === null) return;
+    let ok = 0;
+    let fail = 0;
+    let authFail = 0;
+    for (const si of sendItems) {
+      const res = await relayClient.send(target.codes, si, { via: target.via, ...(subject ? { subject } : {}) });
+      ok += res.ok;
+      fail += res.fail;
+      authFail += res.authFail;
+    }
+    showToast(sendOutcomeToast(target.label, { ok, fail, authFail }));
   }
 
   /** Whether the pointer is over the recent-senders flyout. The flyout
@@ -936,6 +995,7 @@ export class SendPillController {
   private clearRowHighlight(): void {
     this.bar.classList.remove('pmd-send-bar-hot');
     for (const el of this.targets.keys()) el.classList.remove('pmd-send-target-hot');
+    for (const pencil of this.subjectPencils.keys()) pencil.classList.remove('pmd-send-target-subject-hot');
     this.addContactEl?.classList.remove('pmd-send-action-hot');
     this.startSessionEl?.classList.remove('pmd-send-action-hot');
   }
@@ -963,9 +1023,9 @@ export class SendPillController {
    *  does. */
   private applyDragZoneLabels(drag: boolean): void {
     if (this.addContactEl) {
-      (this.addContactEl.lastChild as HTMLElement).textContent = drag ? 'Send by code' : 'Add contact';
+      (this.addContactEl.lastChild as HTMLElement).textContent = drag ? 'Send custom' : 'Add contact';
       this.addContactEl.title = drag
-        ? 'Drop here to send to a send code (one-off)'
+        ? 'Drop here to choose recipients, add a subject, or send by send code'
         : 'Add a contact by send code';
     }
     if (this.startSessionEl) {
