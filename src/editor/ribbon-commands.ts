@@ -4774,6 +4774,8 @@ export type RibbonCommandId =
   | 'insertReceivedAtCursor'
   | 'insertReceivedAtEnd'
   | 'previewReceived'
+  | 'openInbox'
+  | 'openArchive'
   // Select / copy the cursor's enclosing structure (the current card /
   // analytic_unit / heading + its subtree), reusing the send-to-*
   // bounds logic but keyed off the cursor — any active selection is
@@ -5075,6 +5077,8 @@ export const RIBBON_COMMAND_IDS: RibbonCommandId[] = [
   'insertReceivedAtCursor',
   'insertReceivedAtEnd',
   'previewReceived',
+  'openInbox',
+  'openArchive',
   'selectCurrentHeading',
   'deleteCurrentHeading',
   'nextPocket',
@@ -5316,6 +5320,8 @@ export const RIBBON_COMMAND_LABELS: Record<RibbonCommandId, string> = {
   insertReceivedAtCursor: 'Insert Received Card (At Cursor)',
   insertReceivedAtEnd: 'Insert Received Card (At End)',
   previewReceived: 'Preview Received Card',
+  openInbox: 'Open Inbox',
+  openArchive: 'Open Archive',
   selectCurrentHeading: 'Select Current Heading',
   deleteCurrentHeading: 'Delete Current Heading',
   nextPocket: 'Go to Next Pocket',
@@ -5525,6 +5531,8 @@ export const RIBBON_COMMAND_ALIASES: Partial<Record<RibbonCommandId, readonly st
   insertReceivedAtCursor: ['add received card at cursor'],
   insertReceivedAtEnd: ['add received card at end'],
   previewReceived: ['preview last received', 'preview most recent received', 'look at received card', 'show received card'],
+  openInbox: ['inbox', 'received cards', 'show inbox', 'messages', 'received messages'],
+  openArchive: ['archive', 'archived cards', 'show archive', 'archived messages'],
   moveContainerUp: ['move up', 'move card up', 'move section up', 'reorder up', 'shift up'],
   moveContainerDown: ['move down', 'move card down', 'move section down', 'reorder down', 'shift down'],
   goHome: ['start screen', 'welcome screen', 'dashboard'],
@@ -5809,6 +5817,8 @@ export const DEFAULT_RIBBON_KEYS: Record<RibbonCommandId, string | string[]> = {
   insertReceivedAtCursor: 'Mod-p',
   insertReceivedAtEnd: 'Mod-Alt-p',
   previewReceived: '',
+  openInbox: '',
+  openArchive: '',
   selectCurrentHeading: 'Alt-a',
   deleteCurrentHeading: '',
   // No defaults: PageUp / PageDown already jump by any heading.
@@ -6133,6 +6143,9 @@ export interface RibbonContext {
   /** Open the most-recently-received card in the preview without
    *  inserting it. */
   previewReceived: () => void;
+  /** Open the Inbox window (everything received), or its Archive tab. */
+  openInbox: () => void;
+  openArchive: () => void;
   /** Select / copy the cursor's enclosing structure (the current
    *  card / analytic_unit / heading + subtree). Keyed off the cursor;
    *  any active selection is ignored. */
@@ -6342,6 +6355,8 @@ const DEFAULT_RIBBON_CONTEXT: RibbonContext = {
   insertReceivedAtCursor: () => {},
   insertReceivedAtEnd: () => {},
   previewReceived: () => {},
+  openInbox: () => {},
+  openArchive: () => {},
   sendToSpeechAtEnd: () => {},
   selectCurrentHeading: () => {},
   deleteCurrentHeading: () => {},
@@ -7040,6 +7055,18 @@ function commandFor(id: RibbonCommandId, ctx: RibbonContext): Command {
       return (_state, dispatch) => {
         if (!dispatch) return true;
         ctx.previewReceived();
+        return true;
+      };
+    case 'openInbox':
+      return (_state, dispatch) => {
+        if (!dispatch) return true;
+        ctx.openInbox();
+        return true;
+      };
+    case 'openArchive':
+      return (_state, dispatch) => {
+        if (!dispatch) return true;
+        ctx.openArchive();
         return true;
       };
     case 'nextPocket':

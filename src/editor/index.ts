@@ -78,7 +78,7 @@ import { mountPairingPills, initPairingWiring, refreshPairingConfig } from './pa
 import { initRelayJoin } from './pairing/relay-join.js';
 import {
   setReceivedInsertNavHook, insertMostRecentReceived, RECEIVE_NEEDS_DOC_MESSAGE } from './pairing/inbox-insert.js';
-import { previewMostRecentReceived } from './pairing/receive-pill-ui.js';
+import { openReceivedInbox, previewMostRecentReceived } from './pairing/receive-pill-ui.js';
 import { sendViewToStarred } from './pairing/send-to-starred.js';
 import { sendViewToRecipient } from './pairing/send-to-recipient.js';
 import { installExternalConsent } from './external-consent-ui.js';
@@ -2366,6 +2366,10 @@ const ribbonContext: RibbonContext = {
   previewReceived: () => {
     previewMostRecentReceived();
   },
+  // The Inbox window, on its Inbox or its Archive tab. No document is
+  // involved, so these work with the home screen up too.
+  openInbox: () => openReceivedInbox('inbox'),
+  openArchive: () => openReceivedInbox('archive'),
   // Source-only operations on the focused view — no cross-doc
   // destination, so unlike send-to-* they need no multi-doc routing
   // (`view` is the focused pane's view in both modes).
