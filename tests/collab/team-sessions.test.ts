@@ -15,6 +15,7 @@ import {
   fetchJoinRequests,
   listRoom,
   listedMode,
+  loadPastTeamSessions,
   loadTeamSessions,
   requestToJoin,
   routingIdFor,
@@ -55,9 +56,10 @@ interface Call {
   body: unknown;
 }
 
-function fakeRelay(opts: { supported?: boolean; status?: Record<string, number> } = {}) {
+function fakeRelay(opts: { supported?: boolean; status?: Record<string, number>; pastDays?: number } = {}) {
   const calls: Call[] = [];
   const listings = new Map<string, string>();
+  const past = new Map<string, string>();
   const requests = new Map<string, { requestId: string; blob: string; createdAt: number }[]>();
   let nextId = 1;
   const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
@@ -76,7 +78,7 @@ function fakeRelay(opts: { supported?: boolean; status?: Record<string, number> 
     if (path === '/ext/team-sessions/v1') {
       return opts.supported === false
         ? json(404, { detail: 'Not Found' })
-        : json(200, { v: 1, maxBlobBytes: 4096, requestTtlSeconds: 86400 });
+        : json(200, { v: 1, maxBlobBytes: 4096, requestTtlSeconds: 86400, ...(opts.pastDays ? { pastDays: opts.pastDays } : {}) });
     }
     let m = /^\/rooms\/([^/]+)\/listing$/.exec(path);
     if (m) {
@@ -93,6 +95,11 @@ function fakeRelay(opts: { supported?: boolean; status?: Record<string, number> 
           lastActivity: 2,
           participants: 3,
         })),
+      });
+    }
+    if (path === '/team-sessions/past') {
+      return json(200, {
+        sessions: [...past].map(([roomId, blob], i) => ({ roomId, blob, createdAt: 10, lastActivity: 20, endedAt: 30 - i })),
       });
     }
     m = /^\/rooms\/([^/]+)\/join-requests(?:\/([^/]+))?$/.exec(path);
@@ -115,7 +122,7 @@ function fakeRelay(opts: { supported?: boolean; status?: Record<string, number> 
     }
     return json(404, { detail: 'Not Found' });
   }) as typeof fetch;
-  return { calls, listings, requests, fetchImpl };
+  return { calls, listings, past, requests, fetchImpl };
 }
 
 const BASE = 'https://relay.example/relay';
@@ -279,7 +286,7 @@ describe('discovery', () => {
   it('caches per base URL; a different relay is checked again', async () => {
     const relay = fakeRelay();
     const ctx = ctxFor(relay);
-    expect(await teamSessionsSupport(ctx.client, BASE)).toEqual({ v: 1, maxBlobBytes: 4096, requestTtlSeconds: 86400 });
+    expect(await teamSessionsSupport(ctx.client, BASE)).toEqual({ v: 1, maxBlobBytes: 4096, requestTtlSeconds: 86400, pastDays: 0 });
     await teamSessionsSupport(ctx.client, BASE);
     await teamSessionsSupport(ctx.client, `${BASE}/`);
     expect(relay.calls.length).toBe(1);
@@ -322,6 +329,29 @@ describe('loading team sessions', () => {
     relay.listings.set('junk', 'AAAA');
     const rows = await loadTeamSessions(ctx);
     expect(rows?.map((r) => [r.roomId, r.mode, r.shareCode])).toEqual([['mine', 'open', 'cmshare1.mine.k']]);
+  });
+});
+
+describe('past team sessions', () => {
+  it('only on a relay that advertises pastDays; decrypts, skips other keys, keeps who and when', async () => {
+    const off = fakeRelay();
+    expect(await loadPastTeamSessions(ctxFor(off))).toBeNull();
+    expect(off.calls.some((c) => c.path === '/team-sessions/past')).toBe(false);
+    __resetTeamSessionsForTests();
+
+    const relay = fakeRelay({ pastDays: 90 });
+    const ctx = ctxFor(relay);
+    relay.past.set('r1', await sealTeamBlob(KEY, buildListingPayload({
+      name: 'Aff K answers', startedBy: 'Sam', mode: 'open', shareCode: 'cmshare1.r1.k', people: ['Sam', 'Ana'],
+    })));
+    relay.past.set('r2', await sealTeamBlob(generateTeamKey(), buildListingPayload({
+      name: 'Theirs', startedBy: 'X', mode: 'request', shareCode: '',
+    })));
+    relay.past.set('r3', 'AAAA');
+    const rows = await loadPastTeamSessions(ctx);
+    expect(rows).toEqual([
+      { roomId: 'r1', name: 'Aff K answers', startedBy: 'Sam', people: ['Sam', 'Ana'], createdAt: 10, lastActivity: 20, endedAt: 30 },
+    ]);
   });
 });
 

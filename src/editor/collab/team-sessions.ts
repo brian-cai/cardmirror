@@ -61,6 +61,8 @@ export interface TeamSessionsSupport {
   v: 1;
   maxBlobBytes: number;
   requestTtlSeconds: number;
+  /** Days the relay keeps ended sessions (`GET /team-sessions/past`); 0 = it doesn't. */
+  pastDays: number;
 }
 
 /** What a team-sessions call needs: the relay client, the base URL it
@@ -199,10 +201,12 @@ export function teamSessionsSupport(client: RoomsClient, baseUrl: string): Promi
       if (body?.v !== 1) return null;
       const max = Number(body.maxBlobBytes);
       const ttl = Number(body.requestTtlSeconds);
+      const past = Number(body.pastDays);
       return {
         v: 1,
         maxBlobBytes: Number.isFinite(max) && max > 0 ? max : 4096,
         requestTtlSeconds: Number.isFinite(ttl) && ttl > 0 ? ttl : 86400,
+        pastDays: Number.isFinite(past) && past >= 1 ? Math.floor(past) : 0,
       };
     },
     (err): TeamSessionsSupport | null => {
@@ -342,6 +346,46 @@ export async function loadTeamSessions(ctx: TeamContext): Promise<TeamSessionEnt
         participants: s.participants,
         lastActivity: s.lastActivity,
         people: listing.people ?? [],
+      });
+    }
+    return out;
+  } catch {
+    return null;
+  }
+}
+
+/** One decrypted entry of `GET /team-sessions/past`. */
+export interface PastTeamSessionEntry {
+  roomId: string;
+  name: string;
+  startedBy: string;
+  /** Who was in it when the host last updated the listing ([] = not said). */
+  people: string[];
+  createdAt: number;
+  lastActivity: number;
+  endedAt: number;
+}
+
+/** The team's ended sessions that decrypt with our key, newest end
+ *  first. Null when the relay doesn't keep them or the call failed. */
+export async function loadPastTeamSessions(ctx: TeamContext): Promise<PastTeamSessionEntry[] | null> {
+  try {
+    if (!isTeamKey(ctx.teamKey)) return null;
+    const support = await teamSessionsSupport(ctx.client, ctx.baseUrl);
+    if (!support?.pastDays) return null;
+    const raw = await ctx.client.listPastTeamSessions();
+    const out: PastTeamSessionEntry[] = [];
+    for (const s of raw) {
+      const listing = parseListingPayload(await openTeamBlob(ctx.teamKey, s.blob));
+      if (!listing) continue;
+      out.push({
+        roomId: s.roomId,
+        name: listing.name,
+        startedBy: listing.startedBy,
+        people: listing.people ?? [],
+        createdAt: s.createdAt,
+        lastActivity: s.lastActivity,
+        endedAt: s.endedAt,
       });
     }
     return out;

@@ -19,6 +19,10 @@
  * the listing), Request to join for the rest. It loads after the dialog
  * opens and refreshes while it stays open; with the feature off it never
  * appears.
+ *
+ * Past sessions are this machine's history files plus, on a relay that
+ * keeps them, every session the team listed that has ended (who started
+ * it, who was in it, when). A "Started by" filter narrows every list.
  */
 
 import { relativeTime } from '../disk-conflict.js';
@@ -36,6 +40,7 @@ import {
 import { currentRelayTag, relayLabelForTag } from '../pairing/contact-relays.js';
 import type { SessionRole } from './session-role.js';
 import type { HistoryMeta } from '../host/types.js';
+import { settings } from '../settings.js';
 
 export interface RejoinCandidate {
   roomId: string;
@@ -86,12 +91,73 @@ export interface TeamSessionRow {
   people?: string[];
 }
 
+/** A teammate's ended session, from the relay (team-sessions.ts
+ *  PastTeamSessionEntry). */
+export interface PastTeamRow {
+  roomId: string;
+  name: string;
+  startedBy: string;
+  people: string[];
+  createdAt: number;
+  lastActivity: number;
+  endedAt: number;
+}
+
+/** One row of Past sessions: this machine's history (`local`), the
+ *  team's record (`team`), or both. */
+export interface PastRow {
+  roomId: string;
+  title: string;
+  role?: SessionRole;
+  local?: SessionDetails;
+  team?: PastTeamRow;
+  at: number;
+}
+
+/** Merge this machine's past sessions with the team's, by room, newest
+ *  first. `skip` drops rooms shown elsewhere (recent, live). */
+export function mergePastSessions(
+  local: readonly PastSession[],
+  team: readonly PastTeamRow[] | null,
+  skip: (roomId: string) => boolean = () => false,
+): PastRow[] {
+  const byRoom = new Map((team ?? []).map((t) => [t.roomId, t]));
+  const out: PastRow[] = local.map((p) => {
+    const t = byRoom.get(p.roomId);
+    byRoom.delete(p.roomId);
+    return {
+      roomId: p.roomId,
+      title: p.title || t?.name || '',
+      ...(p.role ? { role: p.role } : {}),
+      local: p.details,
+      ...(t ? { team: t } : {}),
+      at: p.details.usedTo,
+    };
+  });
+  for (const t of byRoom.values()) {
+    if (skip(t.roomId)) continue;
+    out.push({ roomId: t.roomId, title: t.name, team: t, at: t.endedAt || t.lastActivity });
+  }
+  return out.sort((a, b) => b.at - a.at);
+}
+
+/** Who started a row, for the filter: '' unknown, ME for this user. */
+export const STARTER_ME = '\u0000me';
+export function starterKey(name: string | undefined, myName: string): string {
+  const n = (name ?? '').trim().toLowerCase();
+  if (!n || n === 'a teammate') return '';
+  if (n === 'you' || (myName && n === myName.trim().toLowerCase())) return STARTER_ME;
+  return n;
+}
+
 /** Where the Team sessions section comes from. `load` resolves null when
  *  the feature is off (no section); `request` resolves a line to show. */
 export interface TeamSessionsSource {
   load(): Promise<TeamSessionRow[] | null>;
   request(row: TeamSessionRow): Promise<{ ok: boolean; message: string }>;
   alreadyRequested(roomId: string): boolean;
+  /** The team's ended sessions (null: the relay doesn't keep them). */
+  loadPast?(): Promise<PastTeamRow[] | null>;
   /** Refresh period while the dialog is open (default 15 s). */
   refreshMs?: number;
 }
@@ -351,17 +417,66 @@ export function pickSessionToJoin(
       else input.focus();
     };
     join.addEventListener('click', submit);
-    // Typing (not a code) filters every list below by name, people and relay.
+    // Typing (not a code) filters every list below by name, people and
+    // relay; "Started by" narrows them to one person's sessions.
+    const myName = settings.get('pairingDisplayName');
+    const starterBar = document.createElement('div');
+    starterBar.className = 'pmd-rejoin-starter';
+    starterBar.hidden = true;
+    const starterSel = document.createElement('select');
+    starterSel.className = 'pmd-rejoin-starter-select';
+    starterSel.setAttribute('aria-label', 'Started by');
+    starterBar.appendChild(starterSel);
     const applyFilter = (): void => {
       const t = input.value.trim().toLowerCase();
       const q = t && !looksLikeCode(t) ? t : '';
+      const who = starterSel.value;
       for (const el of dialog.querySelectorAll<HTMLElement>('.pmd-rejoin-row')) {
-        el.hidden = q !== '' && !(el.dataset['search'] ?? '').includes(q);
+        el.hidden =
+          (q !== '' && !(el.dataset['search'] ?? '').includes(q)) || (who !== '' && el.dataset['starter'] !== who);
+      }
+      for (const sec of dialog.querySelectorAll<HTMLElement>('.pmd-rejoin-section')) {
+        const rows = sec.querySelectorAll<HTMLElement>('.pmd-rejoin-row');
+        sec.classList.toggle('pmd-rejoin-section-filtered', rows.length > 0 && [...rows].every((r) => r.hidden));
       }
     };
+    /** Rebuild the Started by choices from the rows now shown. */
+    const refreshStarters = (): void => {
+      const counts = new Map<string, { label: string; n: number }>();
+      for (const el of dialog.querySelectorAll<HTMLElement>('.pmd-rejoin-row')) {
+        const key = el.dataset['starter'] ?? '';
+        if (!key) continue;
+        const c = counts.get(key);
+        if (c) c.n++;
+        else counts.set(key, { label: key === STARTER_ME ? 'me' : (el.dataset['starterName'] ?? key), n: 1 });
+      }
+      const keep = starterSel.value;
+      starterSel.innerHTML = '';
+      const add = (value: string, text: string): void => {
+        const o = document.createElement('option');
+        o.value = value;
+        o.textContent = text;
+        starterSel.appendChild(o);
+      };
+      add('', 'Started by anyone');
+      const mine = counts.get(STARTER_ME);
+      if (mine) add(STARTER_ME, `Started by me (${mine.n})`);
+      [...counts.entries()]
+        .filter(([k]) => k !== STARTER_ME)
+        .sort((a, b) => b[1].n - a[1].n || a[1].label.localeCompare(b[1].label))
+        .forEach(([k, v]) => add(k, `Started by ${v.label} (${v.n})`));
+      starterSel.value = counts.has(keep) ? keep : '';
+      starterBar.hidden = counts.size < 2 && !starterSel.value;
+    };
+    const markStarter = (el: HTMLElement, name: string | undefined): void => {
+      el.dataset['starter'] = starterKey(name, myName);
+      if (name) el.dataset['starterName'] = name.trim();
+    };
     input.addEventListener('input', applyFilter);
+    starterSel.addEventListener('change', applyFilter);
     entry.appendChild(join);
     dialog.appendChild(entry);
+    dialog.appendChild(starterBar);
 
     // The lists share one scrolling body between the box and the footer, so
     // the dialog never grows past the window and Cancel stays on screen.
@@ -406,6 +521,7 @@ export function pickSessionToJoin(
           finish({ kind: 'rejoin', shareCode: c.shareCode, guestPass: c.guestPass, ...(c.relay ? { relay: c.relay } : {}) }),
         );
         wrap.dataset['search'] = search;
+        markStarter(wrap, c.details?.startedBy ?? (c.role === 'host' ? 'you' : undefined));
         wrap.appendChild(row);
 
         // Forgetting a LEFT room only drops its remembered credentials.
@@ -422,6 +538,8 @@ export function pickSessionToJoin(
             void deleteRecentRoom(c.roomId).catch(() => {});
             candidates = candidates.filter((x) => x.roomId !== c.roomId);
             renderRows();
+            refreshStarters();
+            applyFilter();
             input.focus();
           });
           wrap.appendChild(forget);
@@ -500,6 +618,7 @@ export function pickSessionToJoin(
           }
           wrap.appendChild(btn);
           wrap.dataset['search'] = search;
+          markStarter(wrap, r.startedBy);
           teamList.appendChild(wrap);
         }
       };
@@ -508,6 +627,7 @@ export function pickSessionToJoin(
           (rows) => {
             if (settled || !rows) return;
             renderTeam(rows);
+            refreshStarters();
             applyFilter();
           },
           () => {},
@@ -517,42 +637,81 @@ export function pickSessionToJoin(
       teamTimer = setInterval(loadTeam, team.refreshMs ?? 15_000);
     }
 
-    // ── Past sessions: history this machine kept (30 days) ────────────
-    if (past.length) {
+    // ── Past sessions: this machine's history (30 days) and the team's ─
+    {
       const pastSection = document.createElement('div');
       pastSection.className = 'pmd-rejoin-section pmd-rejoin-past';
       const pastHeading = document.createElement('div');
       pastHeading.className = 'pmd-rejoin-heading';
-      pastHeading.textContent = 'Past sessions';
       pastSection.appendChild(pastHeading);
       const pastList = document.createElement('div');
       pastList.className = 'pmd-home-sessions pmd-rejoin-list';
       pastList.setAttribute('role', 'list');
-      for (const p of past) {
-        const wrap = document.createElement('div');
-        wrap.className = 'pmd-home-session pmd-rejoin-row';
-        wrap.setAttribute('role', 'listitem');
-        const info = document.createElement('div');
-        info.className = 'pmd-home-session-open pmd-rejoin-team-info pmd-rejoin-card';
-        const chip = roleChip(p.role);
-        wrap.dataset['search'] = fillSessionBody(info, {
-          title: p.title,
-          ...(chip ? { chip } : {}),
-          ...detailLines(p.details, p.role),
-        });
-        wrap.appendChild(info);
-        const btn = document.createElement('button');
-        btn.type = 'button';
-        btn.className = 'pmd-rejoin-team-btn';
-        btn.textContent = 'Open a copy';
-        btn.title = 'Pick a point in this session and open it as a new document';
-        btn.addEventListener('click', () => finish({ kind: 'history', roomId: p.roomId, title: p.title }));
-        wrap.appendChild(btn);
-        pastList.appendChild(wrap);
-      }
       pastSection.appendChild(pastList);
       body.appendChild(pastSection);
+      const shownElsewhere = (roomId: string): boolean => candidates.some((c) => c.roomId === roomId);
+      const renderPast = (rows: readonly PastRow[]): void => {
+        pastList.innerHTML = '';
+        pastSection.hidden = rows.length === 0;
+        pastHeading.textContent = rows.length > 5 ? `Past sessions (${rows.length})` : 'Past sessions';
+        for (const p of rows) {
+          const wrap = document.createElement('div');
+          wrap.className = 'pmd-home-session pmd-rejoin-row';
+          wrap.setAttribute('role', 'listitem');
+          const info = document.createElement('div');
+          info.className = 'pmd-home-session-open pmd-rejoin-team-info pmd-rejoin-card';
+          const t = p.team;
+          const lines = p.local ? detailLines(p.local, p.role) : {};
+          const startedBy = p.local?.startedBy ?? t?.startedBy ?? lines.startedBy;
+          const people =
+            lines.people ?? (t?.people.length ? `With ${namesLine(t.people)}` : undefined);
+          const when =
+            lines.when ??
+            (t ? `${usedRange(t.createdAt, t.lastActivity)} \u00b7 ended ${relativeTime(t.endedAt || t.lastActivity)}` : undefined);
+          const chip = p.local ? roleChip(p.role) : 'TEAM';
+          wrap.dataset['search'] = fillSessionBody(info, {
+            title: p.title,
+            ...(chip ? { chip } : {}),
+            ...(startedBy ? { startedBy } : {}),
+            ...(people ? { people } : {}),
+            ...(when ? { when } : {}),
+          });
+          markStarter(wrap, startedBy);
+          wrap.appendChild(info);
+          if (p.local) {
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'pmd-rejoin-team-btn';
+            btn.textContent = 'Open a copy';
+            btn.title = 'Pick a point in this session and open it as a new document';
+            btn.addEventListener('click', () => finish({ kind: 'history', roomId: p.roomId, title: p.title }));
+            wrap.appendChild(btn);
+          } else {
+            const note = document.createElement('span');
+            note.className = 'pmd-rejoin-past-note';
+            note.textContent = 'No copy here';
+            note.title = `This computer wasn\u2019t in this session, so it has no copy. ${
+              startedBy && startedBy !== 'A teammate' ? `Ask ${startedBy}` : 'Ask whoever ran it'
+            } for the file.`;
+            wrap.appendChild(note);
+          }
+          pastList.appendChild(wrap);
+        }
+      };
+      renderPast(mergePastSessions(past, null));
+      void team
+        ?.loadPast?.()
+        .then(
+          (rows) => {
+            if (settled || !rows) return;
+            renderPast(mergePastSessions(past, rows, shownElsewhere));
+            refreshStarters();
+            applyFilter();
+          },
+          () => {},
+        );
     }
+    refreshStarters();
 
     const footer = document.createElement('div');
     footer.className = 'pmd-rejoin-footer';

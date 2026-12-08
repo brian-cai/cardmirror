@@ -5,6 +5,17 @@ changes in each release, written for users of the editor. For
 in-depth rationale and implementation context behind each entry,
 see `DETAILED_CHANGELOG.md`.
 
+## 1.18.4 — 2026-12-07
+
+### Added
+
+- **Your team's past sessions.** On a team relay, Join session → Past
+  sessions now lists every session your team listed in the last 90 days,
+  not only the ones this computer was in, with who started it and who
+  was in it.
+- **Started by filter.** Narrow the Join dialog's lists to the sessions
+  one person started, or your own.
+
 ## 1.18.3 — 2026-12-07
 
 BCai's (@brian-cai) build of CardMirror, updating from

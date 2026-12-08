@@ -11,7 +11,7 @@
  */
 import { checkDialog, openDialogs, type Violation } from './checks.js';
 import { COVERED } from './coverage.js';
-import { pickSessionToJoin, type PastSession, type RejoinCandidate, type TeamSessionRow } from '../../src/editor/collab/rejoin-picker.js';
+import { pickSessionToJoin, type PastSession, type PastTeamRow, type RejoinCandidate, type TeamSessionRow } from '../../src/editor/collab/rejoin-picker.js';
 import { alertDialog, confirmDialog, promptForChoice, promptForRouteChoice, promptForText } from '../../src/editor/text-prompt.js';
 import { closeSettings, openSettings } from '../../src/editor/settings-ui.js';
 import { visibleCategoryTabs } from '../../src/editor/settings-categories.js';
@@ -62,8 +62,21 @@ function past(n: number): PastSession[] {
   return Array.from({ length: n }, (_, i) => ({ roomId: `past-${i}`, title: `${LONG_NAME} (past ${i})`, role: 'host', details: details(i) }));
 }
 
-const team = (rows: TeamSessionRow[]) => ({
+function teamPast(n: number): PastTeamRow[] {
+  return Array.from({ length: n }, (_, i) => ({
+    roomId: `team-past-${i}`,
+    name: `${LONG_NAME} (team past ${i})`,
+    startedBy: PEOPLE[i % PEOPLE.length]!,
+    people: PEOPLE.slice(0, 1 + (i % 6)),
+    createdAt: NOW - (i + 1) * DAY,
+    lastActivity: NOW - i * DAY - 3_600_000,
+    endedAt: NOW - i * DAY,
+  }));
+}
+
+const team = (rows: TeamSessionRow[], pastRows: PastTeamRow[] = []) => ({
   load: async () => rows,
+  loadPast: async () => pastRows,
   request: async () => ({ ok: true, message: 'Request sent' }),
   alreadyRequested: () => false,
   refreshMs: 3_600_000,
@@ -74,7 +87,7 @@ const LONG_TEXT = Array.from({ length: 40 }, (_, i) => `Line ${i + 1}: the card 
 /** Scenario name → what it opens. Each must leave a dialog open. */
 export const SCENARIOS: Record<string, () => void> = {
   'join-empty': () => void pickSessionToJoin([]),
-  'join-full': () => void pickSessionToJoin(recent(30), team(teamRows(30)), past(30)),
+  'join-full': () => void pickSessionToJoin(recent(30), team(teamRows(30), teamPast(200)), past(30)),
   'alert-long': () => void alertDialog(LONG_TEXT, { title: 'Some cards were not delivered' }),
   'confirm-long': () => void confirmDialog(LONG_TEXT),
   'choice-many': () =>

@@ -12783,6 +12783,34 @@ body.pmd-multi-nav-empty.pmd-multi-doc #status-bar {
 .pmd-rejoin-team-note[hidden] {
   display: none;
 }
+/* "Started by" filter under the paste box (shown when 2+ people started
+   the sessions listed). A section whose rows are all filtered out hides. */
+.pmd-rejoin-starter {
+  display: flex;
+  justify-content: flex-end;
+}
+.pmd-rejoin-starter[hidden],
+.pmd-rejoin-section-filtered {
+  display: none;
+}
+.pmd-rejoin-starter-select {
+  font: inherit;
+  font-size: 0.82rem;
+  max-width: 100%;
+  padding: 0.2rem 0.4rem;
+  border: 1px solid var(--pmd-c-border);
+  border-radius: 6px;
+  background: var(--pmd-c-bg);
+  color: var(--pmd-c-text);
+}
+/* A teammate's past session this computer has no copy of. */
+.pmd-rejoin-past-note {
+  flex: 0 0 auto;
+  font-size: 0.78rem;
+  color: var(--pmd-c-text-muted);
+  padding: 0 0.4rem;
+  cursor: help;
+}
 /* Session rows (Recent, Team, Past): the name first and largest, then who
    started it, then who was in it, when, and the local file. */
 .pmd-rejoin-card {

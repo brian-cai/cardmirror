@@ -1820,6 +1820,14 @@ the session's name, who started it, who was in it, when you used it, and your
 local file with when it was last saved. **Open a copy** lets you pick any
 point in the session and opens it as a new document.
 
+On a team relay that keeps them, Past sessions also lists every session your
+team listed in the last 90 days, even ones you weren't in (marked TEAM), with
+who started it, who was in it and when it ran. This computer has no copy of
+those: ask whoever ran it for the file. Sessions started with "don't list",
+or from versions without team sessions, aren't there. When the sessions
+listed were started by more than one person, **Started by** narrows every
+list to one person's sessions (or your own).
+
 **Cutting cards in a shared document.** Cut (Cmd/Ctrl-X, or Cut in the
 nav pane's menu) on a whole card or section does not remove it: the card
 stays, dimmed and labelled *Cut — paste to move*, until you paste. Pasting

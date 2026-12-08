@@ -458,7 +458,7 @@ export class RoomsClient {
 
   /** `GET /ext/team-sessions/v1` — the extension's discovery document.
    *  Throws on any non-2xx (404 = unsupported); the caller decides. */
-  async teamSessionsInfo(): Promise<{ v?: unknown; maxBlobBytes?: unknown; requestTtlSeconds?: unknown }> {
+  async teamSessionsInfo(): Promise<{ v?: unknown; maxBlobBytes?: unknown; requestTtlSeconds?: unknown; pastDays?: unknown }> {
     const path = '/ext/team-sessions/v1';
     const res = await this.request(path, { headers: this.headers() });
     return this.readJson(res, path);
@@ -588,6 +588,26 @@ export class RoomsClient {
         updatedAt: Number(x['updatedAt']) || 0,
         lastActivity: Number(x['lastActivity']) || 0,
         participants: Number(x['participants']) || 0,
+      }));
+  }
+
+  /** Team sessions: the team's listed rooms that have ended (relays that
+   *  advertise `pastDays`), newest end first. */
+  async listPastTeamSessions(): Promise<
+    Array<{ roomId: string; blob: string; createdAt: number; lastActivity: number; endedAt: number }>
+  > {
+    const path = '/team-sessions/past';
+    const res = await this.request(path, { headers: this.headers() });
+    const body = await this.readJson<{ sessions?: unknown }>(res, path);
+    return (Array.isArray(body.sessions) ? body.sessions : [])
+      .map((x) => x as Record<string, unknown>)
+      .filter((x) => typeof x['roomId'] === 'string' && typeof x['blob'] === 'string')
+      .map((x) => ({
+        roomId: x['roomId'] as string,
+        blob: x['blob'] as string,
+        createdAt: Number(x['createdAt']) || 0,
+        lastActivity: Number(x['lastActivity']) || 0,
+        endedAt: Number(x['endedAt']) || 0,
       }));
   }
 

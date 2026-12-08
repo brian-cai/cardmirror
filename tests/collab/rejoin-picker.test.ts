@@ -7,9 +7,15 @@ import 'fake-indexeddb/auto';
 import { describe, it, expect, afterEach } from 'vitest';
 import {
   buildRejoinCandidates,
+  mergePastSessions,
   pickSessionToJoin,
+  starterKey,
+  STARTER_ME,
   whoIsIn,
+  type PastSession,
+  type PastTeamRow,
   type RejoinCandidate,
+  type TeamSessionsSource,
 } from '../../src/editor/collab/rejoin-picker.js';
 import { settings } from '../../src/editor/settings.js';
 import {
@@ -96,7 +102,8 @@ describe('pickSessionToJoin', () => {
     expect(document.activeElement, 'no click needed before pasting').toBe(box());
     // The box sits above the session list.
     const order = [...dialog.querySelectorAll('.pmd-rejoin-input, .pmd-rejoin-list')].map((e) => e.className.includes('input'));
-    expect(order).toEqual([true, false]);
+    expect(order[0]).toBe(true);
+    expect(order.slice(1)).not.toContain(true);
     box().value = '  cmshare2.room.key.1  ';
     key('Enter');
     expect(await pending).toEqual({ kind: 'code', text: 'cmshare2.room.key.1' });
@@ -188,5 +195,86 @@ describe('finding the right session (2026-10-22)', () => {
     expect(whoIsIn({ participants: 3 })).toBe('3 people in it');
     expect(whoIsIn({ participants: 2, people: ['Ana', 'Ben'] })).toBe('Ana and Ben');
     expect(whoIsIn({ participants: 5, people: ['Ana', 'Ben', 'Cy', 'Di'] })).toBe('Ana, Ben, Cy and 2 others');
+  });
+});
+
+describe('past sessions: this machine and the team (2026-12-07)', () => {
+  const local = (roomId: string, usedTo: number, startedBy?: string): PastSession => ({
+    roomId,
+    title: `Local ${roomId}`,
+    role: 'participant',
+    details: { ...(startedBy ? { startedBy } : {}), people: [], usedFrom: usedTo - 60_000, usedTo, savedAt: null },
+  });
+  const teamRow = (roomId: string, endedAt: number, startedBy: string, people: string[] = []): PastTeamRow => ({
+    roomId,
+    name: `Team ${roomId}`,
+    startedBy,
+    people,
+    createdAt: endedAt - 3_600_000,
+    lastActivity: endedAt - 60_000,
+    endedAt,
+  });
+
+  it('merges by room, newest first; the team fills in a missing starter; skipped rooms stay out', () => {
+    const rows = mergePastSessions(
+      [local('a', 5_000), local('b', 1_000, 'Jo')],
+      [teamRow('a', 4_000, 'Sam'), teamRow('c', 9_000, 'Ana'), teamRow('d', 7_000, 'Ben')],
+      (id) => id === 'd',
+    );
+    expect(rows.map((r) => [r.roomId, !!r.local, r.team?.startedBy ?? null])).toEqual([
+      ['c', false, 'Ana'],
+      ['a', true, 'Sam'],
+      ['b', true, null],
+    ]);
+    expect(mergePastSessions([local('x', 1)], null).map((r) => r.roomId)).toEqual(['x']);
+  });
+
+  it('starter keys: me by name or "you", unknowns empty, case-insensitive', () => {
+    expect(starterKey('you', 'Brian')).toBe(STARTER_ME);
+    expect(starterKey(' brian ', 'Brian')).toBe(STARTER_ME);
+    expect(starterKey('Sam', 'Brian')).toBe('sam');
+    expect(starterKey('A teammate', 'Brian')).toBe('');
+    expect(starterKey(undefined, '')).toBe('');
+  });
+
+  it('shows team-only past sessions with who started them, and filters every list by starter', async () => {
+    settings.set('pairingDisplayName', 'Brian');
+    const now = Date.now();
+    const team: TeamSessionsSource = {
+      load: async () => [],
+      loadPast: async () => [teamRow('t1', now - 3_600_000, 'Sam', ['Sam', 'Ana']), teamRow('t2', now - 7_200_000, 'Brian')],
+      request: async () => ({ ok: true, message: '' }),
+      alreadyRequested: () => false,
+    };
+    const pending = pickSessionToJoin([], team, [local('l1', now - 60_000, 'Ana')]);
+    await new Promise((r) => setTimeout(r, 0));
+    await new Promise((r) => setTimeout(r, 0));
+    const names = () =>
+      [...document.querySelectorAll<HTMLElement>('.pmd-rejoin-past .pmd-rejoin-row')]
+        .filter((r) => !r.hidden)
+        .map((r) => r.querySelector('.pmd-rejoin-card-name')!.textContent);
+    expect(names()).toEqual(['Local l1', 'Team t1', 'Team t2']);
+    const t1 = document.querySelectorAll<HTMLElement>('.pmd-rejoin-past .pmd-rejoin-row')[1]!;
+    expect(t1.textContent).toContain('Started by Sam');
+    expect(t1.textContent).toContain('With Sam and Ana');
+    expect(t1.textContent).toContain('No copy here');
+    expect(t1.querySelector('button')).toBeNull();
+
+    const sel = document.querySelector<HTMLSelectElement>('.pmd-rejoin-starter-select')!;
+    expect(document.querySelector<HTMLElement>('.pmd-rejoin-starter')!.hidden).toBe(false);
+    expect([...sel.options].map((o) => o.textContent)).toEqual([
+      'Started by anyone',
+      'Started by me (1)',
+      'Started by Ana (1)',
+      'Started by Sam (1)',
+    ]);
+    sel.value = 'sam';
+    sel.dispatchEvent(new Event('change'));
+    expect(names()).toEqual(['Team t1']);
+    sel.value = STARTER_ME;
+    sel.dispatchEvent(new Event('change'));
+    expect(names()).toEqual(['Team t2']);
+    document.querySelector<HTMLButtonElement>('.pmd-route-cancel')!.click();
+    expect(await pending).toBeNull();
   });
 });

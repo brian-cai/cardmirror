@@ -7,7 +7,7 @@ import { showToast } from '../toast.js';
 import { offerSharingSetup } from '../pairing/sharing-setup.js';
 import { getElectronHost } from '../host/index.js';
 import { relayClient, relayBaseUrl } from './collab-relay.js';
-import { alreadyRequested, approveJoinRequest, denyJoinRequest, listRoom, listedMode, loadTeamSessions, requestToJoin, watchJoinRequests, type PendingJoinRequest, type TeamContext } from './team-sessions.js';
+import { alreadyRequested, approveJoinRequest, denyJoinRequest, listRoom, listedMode, loadPastTeamSessions, loadTeamSessions, requestToJoin, watchJoinRequests, type PendingJoinRequest, type TeamContext } from './team-sessions.js';
 import { clearJoinRequests, setJoinRequests, unhideJoinRequest } from './team-sessions-ui.js';
 import { TEAM_REQUEST_SENT_MESSAGE, type TeamSessionsSource } from './rejoin-picker.js';
 import { isTeamKey } from '../pairing/team-key.js';
@@ -161,6 +161,11 @@ export function teamJoinSource(): TeamSessionsSource | undefined {
       if (!ctx) return null;
       const rows = await loadTeamSessions(ctx);
       // A session already open in this window is not one to join.
+      return rows ? rows.filter((r) => !roomLiveInWindow(r.roomId)) : null;
+    },
+    loadPast: async () => {
+      const ctx = teamContext();
+      const rows = ctx ? await loadPastTeamSessions(ctx) : null;
       return rows ? rows.filter((r) => !roomLiveInWindow(r.roomId)) : null;
     },
     alreadyRequested,
