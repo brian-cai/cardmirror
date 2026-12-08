@@ -5,6 +5,29 @@ changes in each release, written for users of the editor. For
 in-depth rationale and implementation context behind each entry,
 see `DETAILED_CHANGELOG.md`.
 
+## 1.18.3 — 2026-12-07
+
+BCai's (@brian-cai) build of CardMirror, updating from
+github.com/brian-cai/cardmirror. The version number passes the original
+CardMirror's 1.18.2 so installing this over it stays an upgrade; its
+1.17.3–1.18.2 changes are not in this release yet.
+
+### Changed
+
+- **Suggested groups are your choice.** Your groups are no longer
+  offered to your relay team on their own. Switch on **Suggest to team**
+  on a group (Settings → Collaboration → Groups) to offer it; switching
+  it off withdraws it. Suggestions older versions sent without asking
+  are cleared from the relay.
+- **Mac updates install when you quit.** A downloaded update now goes
+  in when you quit CardMirror (Cmd-Q), as on Windows and Linux, without
+  reopening the app. Clicking the update chip still restarts into it
+  right away.
+- **Your relay can ask for an update.** When the relay says your
+  version is older than the oldest it supports, the update reminder
+  checks for the update and asks once a day instead of waiting for
+  Wednesday, and About this relay says **Update needed**.
+
 ## 1.17.8 — 2026-11-12
 
 BCai's (@brian-cai) build of CardMirror, updating from

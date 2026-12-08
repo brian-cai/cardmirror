@@ -1620,7 +1620,11 @@ edition's mobile layout has neither.
 4. Optional, all in the same settings section:
    - **Groups** — a named set of recipients; sending to a group sends to
      every member. The **↑ / ↓** arrows reorder recipients and groups, and
-     the Send pill lists them in that order.
+     the Send pill lists them in that order. On a relay with a team list,
+     switch on **Suggest to team** on a group to offer it to your
+     teammates (they see it under Suggested by teammates and can add it);
+     only groups where everyone is on the team list can be suggested.
+     Groups are never suggested unless you switch this on.
    - **Star** one recipient or group to make it the target of the
      one-keystroke commands mentioned below (starring another moves the
      star).
@@ -2722,12 +2726,19 @@ row shows when it ends and offers **Turn off tournament mode**.
 Automatic updates never interrupt you: when a new version has been
 downloaded in the background, a small **chip appears in the status bar**
 ("Update x.y.z ready — restart to install"). Nothing installs until you
-click it (and confirm the restart) — on Windows and Linux, quitting the app normally also applies
-a downloaded update on the way out. On macOS the update is staged the
-same way and clicking the chip restarts straight into the new version;
+click it (and confirm the restart) — quitting the app normally (Cmd-Q on
+a Mac) also applies a downloaded update on the way out. On macOS the
+update is staged the same way and clicking the chip restarts straight
+into the new version;
 if your install can't be updated in place (for example the app isn't in
 a writable location), the chip opens the releases page instead so you
 can grab the new `.dmg`.
+
+If your relay says your version is older than the oldest it supports,
+the update reminder doesn't wait for Wednesday or tournament mode: it
+checks for the update and asks once a day (never during a co-editing
+session or a running timer). Settings → Collaboration → About this relay
+shows **Update needed** too.
 
 <a id="the-notice-chip"></a>
 ### The notice chip

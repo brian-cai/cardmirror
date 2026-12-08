@@ -19,6 +19,7 @@ import {
   parseRelayInfo,
   refreshRelayInfo,
   updateHint,
+  minimumHint,
   RELAY_INFO_REFRESH_MS,
   __resetRelayInfoForTests,
   type RelayInfo,
@@ -411,6 +412,17 @@ describe('update hint', () => {
     expect(updateHint(withClients([own('1.16.0')]), '1.15.21')).not.toBeNull();
     expect(updateHint(withClients([own('2.0.0')]), '1.99.99')).not.toBeNull();
     expect(updateHint(withClients([{ ...own('9.0.0'), id: 'example-build' }]), '1.15.21')).toBeNull();
+  });
+
+  it('minimum: only for this build, only when above this version; enforce needs a minimum', () => {
+    const m = (minimum: unknown, extra: Record<string, unknown> = {}) => withClients([{ ...own('1.18.0'), minimum, ...extra }]);
+    expect(minimumHint(m('1.17.9'), '1.17.8')).toEqual({ minimum: '1.17.9', url: 'https://example.org/rel', enforce: false });
+    expect(minimumHint(m('1.17.9', { enforce: true }), '1.15.38')?.enforce).toBe(true);
+    expect(minimumHint(m('1.17.9'), '1.17.9')).toBeNull();
+    expect(minimumHint(m('1.9.0'), '1.17.0')).toBeNull(); // numeric compare
+    expect(minimumHint(withClients([{ ...own('1.18.0'), id: 'other', minimum: '9.0.0' }]), '1.0.0')).toBeNull();
+    expect(withClients([{ ...own('1.18.0'), enforce: true }]).clients[0]!.enforce).toBe(false);
+    expect(minimumHint(withClients([own('1.18.0')]), '1.0.0')).toBeNull();
   });
 
   it('prereleases and junk', () => {

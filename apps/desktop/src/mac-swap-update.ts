@@ -64,6 +64,10 @@ export interface SwapArgs {
   zipPath: string;
   /** The installed bundle to replace (e.g. /Applications/CardMirror.app). */
   appBundlePath: string;
+  /** Open the app again when done (the chip's "restart to update"). False
+   *  for an install on quit: the user quit, so nothing opens, not even
+   *  after a failed swap (the old bundle is still put back). Default true. */
+  relaunch?: boolean;
 }
 
 /** The swap helper script. Exported for tests — the script IS the
@@ -73,6 +77,7 @@ export function buildSwapScript(a: SwapArgs): string {
 # CardMirror self-update helper (generated; safe to delete).
 set -u
 PID=${a.pid}
+RELAUNCH=${a.relaunch === false ? 0 : 1}
 ZIP=${shq(a.zipPath)}
 APP=${shq(a.appBundlePath)}
 LOG="\${TMPDIR:-/tmp}/cardmirror-update.log"
@@ -95,7 +100,7 @@ fail_restore() {
   echo "$1"
   [ -d "$STAGE/previous.app" ] && [ ! -d "$APP" ] && mv "$STAGE/previous.app" "$APP"
   rm -rf "$STAGE"
-  open "$APP" 2>/dev/null
+  [ "$RELAUNCH" = 1 ] && open "$APP" 2>/dev/null
   exit 1
 }
 
@@ -134,8 +139,12 @@ if ! mv "$NEWAPP" "$APP"; then
 fi
 
 rm -rf "$STAGE"
-echo "== swap done; relaunching"
-open -n "$APP"
+if [ "$RELAUNCH" = 1 ]; then
+  echo "== swap done; relaunching"
+  open -n "$APP"
+else
+  echo "== swap done (installed on quit)"
+fi
 `;
 }
 

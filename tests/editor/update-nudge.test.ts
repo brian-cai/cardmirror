@@ -39,6 +39,24 @@ describe('shouldNudge', () => {
   });
 });
 
+describe('below the relay minimum', () => {
+  it('any day, through tournament mode, once a day; never mid-session or with the timer busy', () => {
+    const below = { ...base, now: THU, minimum: '1.17.9' };
+    expect(shouldNudge(below)).toBe(true);
+    expect(shouldNudge({ ...below, paused: true })).toBe(true);
+    expect(shouldNudge({ ...below, lastDay: localDayKey(THU) })).toBe(false);
+    expect(shouldNudge({ ...below, sessionLive: true })).toBe(false);
+    expect(shouldNudge({ ...below, timerBusy: true })).toBe(false);
+    expect(shouldNudge({ ...below, state: null })).toBe(false);
+  });
+  it('says why', () => {
+    const t = nudgeText(READY, '1.17.9');
+    expect(t.message).toContain('Your relay needs CardMirror 1.17.9 or newer');
+    expect(t.message).not.toContain('Wednesday');
+    expect(nudgeText({ state: 'available', version: '1.17.9', reason: 'move' }, '1.17.9').message).toContain('Applications');
+  });
+});
+
 describe('nudgeText', () => {
   it('restart for a staged update, download page otherwise', () => {
     expect(nudgeText(READY).okLabel).toBe('Restart and update');
@@ -101,6 +119,24 @@ describe('initUpdateNudge', () => {
     await flush(); await flush();
     stop();
     expect(seen).toEqual([expect.objectContaining({ unsolicited: true, cancelLabel: 'Later' })]);
+  });
+
+  it('below the minimum with nothing found yet: checks once, then asks on a Thursday when the update arrives', async () => {
+    let push: (s: UpdateChipState | null) => void = () => {};
+    const h = { ...host(null), onUpdateChip: (fn: (s: UpdateChipState | null) => void) => ((push = fn), () => {}) };
+    let checks = 0;
+    let asked = '';
+    const stop = initUpdateNudge(h, { paused: () => true, sessionLive: () => false, now: () => THU,
+      relayMinimum: () => '1.17.9', checkNow: () => void checks++,
+      confirm: (m) => { asked = m; return Promise.resolve(false); } });
+    await flush(); await flush();
+    expect(checks).toBe(1);
+    expect(asked).toBe('');
+    push(READY);
+    await flush(); await flush();
+    stop();
+    expect(checks).toBe(1);
+    expect(asked).toContain('Your relay needs CardMirror 1.17.9');
   });
 
   it('waits while a session is live in another window, or the timer is busy', async () => {

@@ -612,13 +612,21 @@ const lastGroupsSent = new Map<string, string>();
 /** Relays + teams that answered the groups PUT with "not here" (404). */
 const noSuggestions = new Set<string>();
 
-/** Your groups made only of teammates on this list (2+ of them): what you
- *  suggest to the team. Groups with anyone else stay private. */
-export function myTeamGroups(dir: TeamDirectory, groups: readonly PairingGroup[], ownCode: string): { label: string; members: string[] }[] {
+/** The groups you switched "Suggest to team" on for, made only of
+ *  teammates on this list (2+ of them): what you suggest to the team.
+ *  Every other group stays private; nothing is suggested by default. */
+export function myTeamGroups(
+  dir: TeamDirectory,
+  groups: readonly PairingGroup[],
+  ownCode: string,
+  optedIn: readonly string[],
+): { label: string; members: string[] }[] {
   const codes = new Set(dir.people.map((p) => p.code));
   const own = normalizePairingCode(ownCode);
   const official = new Set(dir.groups.map((g) => groupSig(g.label, g.memberCodes)));
+  const chosen = new Set(optedIn);
   return groups
+    .filter((g) => chosen.has(g.id))
     .map((g) => ({ label: g.label.trim(), members: [...new Set(g.memberCodes.map(normalizePairingCode))] }))
     .filter((g) => g.label && g.members.length >= 2 && g.members.every((c) => codes.has(c) || c === own))
     .filter((g) => !official.has(groupSig(g.label, g.members)))
@@ -632,10 +640,11 @@ const groupSig = (label: string, members: readonly string[]): string =>
 export async function syncMyGroups(ctx: TeamDirectoryContext, key: string, dir: TeamDirectory): Promise<void> {
   const me = ownDirectoryEntry();
   if (!me || noSuggestions.has(key) || !isListed(dir, me.code)) return;
-  const mine = myTeamGroups(dir, settings.get('pairingGroups'), me.code);
+  const mine = myTeamGroups(dir, settings.get('pairingGroups'), me.code, settings.get('pairingSuggestedGroupIds'));
   const sig = JSON.stringify(mine);
-  // Nothing to suggest and nothing suggested yet this run: no call.
-  if ((lastGroupsSent.get(key) ?? '[]') === sig) return;
+  // Once per relay + team each run even when empty: that withdraws what an
+  // older build suggested for you (it sent every team group, unasked).
+  if (lastGroupsSent.get(key) === sig) return;
   try {
     await ctx.client.putTeamDirectoryGroups(me.code, mine);
     lastGroupsSent.set(key, sig);

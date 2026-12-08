@@ -1940,6 +1940,11 @@ export interface Settings {
   pairingPartners: PairingPartner[];
   /** Pairing: named groups of partners for one-drop fan-out sends. */
   pairingGroups: PairingGroup[];
+  /** Ids of your groups you chose to suggest to your relay team (the
+   *  "Suggest to team" switch). Kept apart from the groups themselves so a
+   *  group that arrives from a team file, a team list or an export is
+   *  never suggested until you switch it on here. Not exported. */
+  pairingSuggestedGroupIds: string[];
   /** Pairing: sender codes to block. Cards and room invites from any of
    *  these codes are dropped silently — they never appear in the Receive
    *  inbox or its unread count. The sender code is self-declared, so this
@@ -2358,6 +2363,7 @@ const DEFAULTS: Settings = {
   collabShowCursors: true,
   pairingPartners: [],
   pairingGroups: [],
+  pairingSuggestedGroupIds: [],
   pairingBlockedCodes: [],
   pairingStarred: null,
   pairingReceiveFlash: 'once',
@@ -6068,6 +6074,7 @@ function sanitize(s: Settings): Settings {
     collabShowCursors: s.collabShowCursors !== false,
     pairingPartners: sanitizePairingPartners(s.pairingPartners),
     pairingGroups: sanitizePairingGroups(s.pairingGroups, s.pairingPartners),
+    pairingSuggestedGroupIds: sanitizeSuggestedGroupIds(s.pairingSuggestedGroupIds, s.pairingGroups),
     pairingBlockedCodes: Array.isArray(s.pairingBlockedCodes)
       ? Array.from(
           new Set(
@@ -6863,6 +6870,17 @@ export function sanitizePairingPartners(raw: unknown): PairingPartner[] {
 
 /** Coerce a stored group list: require a label, dedupe ids, and drop any
  *  member code that is not (any longer) a known partner. */
+/** Opt-in ids that still name one of your groups, each once. */
+function sanitizeSuggestedGroupIds(raw: unknown, rawGroups: unknown): string[] {
+  if (!Array.isArray(raw) || !Array.isArray(rawGroups)) return [];
+  const ids = new Set(
+    rawGroups
+      .map((g) => (g && typeof g === 'object' ? (g as { id?: unknown }).id : null))
+      .filter((x): x is string => typeof x === 'string'),
+  );
+  return [...new Set(raw.filter((x): x is string => typeof x === 'string' && ids.has(x)))].slice(0, 50);
+}
+
 function sanitizePairingGroups(rawGroups: unknown, rawPartners: unknown): PairingGroup[] {
   if (!Array.isArray(rawGroups)) return [];
   const validCodes = new Set(

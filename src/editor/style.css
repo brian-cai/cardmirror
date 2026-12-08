@@ -16324,6 +16324,16 @@ body.pmd-multi-doc .pmd-cardcutter-trim {
 .pmd-pairing-group-header .pmd-pairing-name {
   flex: 1 1 auto;
 }
+.pmd-pairing-group-suggest {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  margin: 2px 0 4px;
+  font-size: 0.8rem;
+  color: var(--pmd-c-text-muted);
+  cursor: pointer;
+}
+
 .pmd-pairing-group-members {
   display: flex;
   flex-wrap: wrap;

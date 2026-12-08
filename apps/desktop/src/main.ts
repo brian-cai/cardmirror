@@ -4445,6 +4445,8 @@ type UpdateChipState =
 let updateChip: UpdateChipState = null;
 /** The verified update zip electron-updater staged (mac swap path). */
 let macStagedUpdateZip: string | null = null;
+/** The swap helper is already running for this quit (chip click). */
+let macSwapLaunched = false;
 
 function setUpdateChip(next: UpdateChipState): void {
   updateChip = next;
@@ -4510,6 +4512,7 @@ ipcMain.handle('host:update-chip-action', () => {
           zipPath: macStagedUpdateZip,
           appBundlePath: bundle,
         });
+        macSwapLaunched = true;
         app.quit();
         return;
       }
@@ -4528,6 +4531,24 @@ ipcMain.handle('host:update-chip-action', () => {
     void shell.openExternal(`${releasesUrl()}/tag/v${updateChip.version}`);
   }
 });
+
+/** macOS install on quit, as Windows and Linux already do: a verified,
+ *  staged update the user never clicked goes in when they quit (Cmd-Q),
+ *  without reopening the app. The helper waits for this process to exit,
+ *  so a quit that is still finishing is safe. */
+function installMacUpdateOnQuit(): void {
+  if (process.platform !== 'darwin' || macSwapLaunched || fakeUpdateChip) return;
+  if (updateChip?.state !== 'ready' || !macStagedUpdateZip) return;
+  const bundle = bundlePathFromExe(app.getPath('exe'));
+  if (!bundle || !macBundleSelfUpdatable(app.getPath('exe'))) return;
+  try {
+    launchSwapHelper({ pid: process.pid, zipPath: macStagedUpdateZip, appBundlePath: bundle, relaunch: false });
+    macSwapLaunched = true;
+    console.log(`Auto-update: installing ${updateChip.version} on quit (mac swap).`);
+  } catch (err) {
+    console.warn('mac install on quit failed to start:', err);
+  }
+}
 
 // ─── Move to Applications (macOS) ────────────────────────────────────
 // Students run CardMirror from Downloads or straight from the .dmg window,
@@ -5178,6 +5199,7 @@ app.on('will-quit', (event) => {
       });
     return;
   }
+  installMacUpdateOnQuit();
   void stopFastPasteBridge();
   // Clears only the SESSION half (port/token); the identity file persists
   // so flow-app pickers can still list a closed CardMirror.

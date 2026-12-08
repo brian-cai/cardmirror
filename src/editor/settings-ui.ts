@@ -5103,6 +5103,27 @@ function buildPairingGroupsEditor(): HTMLElement {
       header.appendChild(delBtn);
       card.appendChild(header);
 
+      // Suggest to team: off for every group until switched on here (a
+      // group from a team file or the team list arrives off too).
+      if (!isLiteBuild()) {
+        const suggest = document.createElement('label');
+        suggest.className = 'pmd-pairing-group-suggest';
+        suggest.title =
+          'Teammates on your relay\u2019s team list see this group under Suggested groups and can add it. ' +
+          'Only groups where everyone is on the team list can be suggested; switch it off to withdraw it.';
+        const scb = document.createElement('input');
+        scb.type = 'checkbox';
+        scb.checked = settings.get('pairingSuggestedGroupIds').includes(group.id);
+        scb.addEventListener('change', () => {
+          const cur = settings.get('pairingSuggestedGroupIds').filter((x) => x !== group.id);
+          settings.set('pairingSuggestedGroupIds', scb.checked ? [...cur, group.id] : cur);
+        });
+        const stext = document.createElement('span');
+        stext.textContent = 'Suggest to team';
+        suggest.append(scb, stext);
+        card.appendChild(suggest);
+      }
+
       const members = document.createElement('div');
       members.className = 'pmd-pairing-group-members';
       if (partners.length === 0) {
@@ -5145,7 +5166,7 @@ function buildPairingGroupsEditor(): HTMLElement {
   });
 
   render();
-  const watch = watchSetting(wrap, 'pairingGroups', render, ['pairingPartners', 'pairingStarred']);
+  const watch = watchSetting(wrap, 'pairingGroups', render, ['pairingPartners', 'pairingStarred', 'pairingSuggestedGroupIds']);
   return wrap;
 }
 

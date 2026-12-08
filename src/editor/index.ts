@@ -29,6 +29,7 @@ import { NavigationPanel, showNavContextMenu } from './nav-panel.js';
 import { windowTitle } from './app-title.js';
 import { initUpdateChip } from './update-chip.js';
 import { initUpdateNudge } from './update-nudge.js';
+import { currentRelayInfo, minimumHint, onRelayInfoChanged } from './collab/relay-info.js';
 import { initNameNudge } from './name-nudge.js';
 import { startTournamentModeWatch, tournamentModeOn } from './tournament-mode.js';
 import { liveSessionsAllWindows, startTimerQuietWatch, timerBusy } from './quiet-hours.js';
@@ -1064,11 +1065,15 @@ if (document.title === 'CardMirror') document.title = windowTitle(null);
       confirmRestart: confirmUpdateRestart,
     });
     // Once a week (Wednesday), a pending update also gets a dialog.
+    // Below the relay's minimum version, any day (and a check starts).
     if (canCheckForUpdates()) initUpdateNudge(chipHost, {
       paused: () => tournamentModeOn(),
       sessionLive: async () => (await liveSessionsAllWindows()) > 0,
       timerBusy: () => timerBusy(),
       confirm: confirmDialog,
+      relayMinimum: () => minimumHint(currentRelayInfo())?.minimum ?? null,
+      onRelayChange: (fn) => onRelayInfoChanged(() => fn()),
+      checkNow: () => void checkForUpdatesNow({ quiet: true }),
     });
   }
 }

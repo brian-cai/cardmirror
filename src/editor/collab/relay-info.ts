@@ -72,6 +72,10 @@ export interface RelayClientBuild {
   id: string;
   name: string;
   latest: string;
+  /** Oldest version the operator supports ('' = none). */
+  minimum: string;
+  /** The relay refuses this build below `minimum` (426). */
+  enforce: boolean;
   url: string;
   note: string;
 }
@@ -240,6 +244,8 @@ export function parseRelayInfo(raw: unknown): RelayInfo | null {
         id,
         name: str(e['name'], 100),
         latest: str(e['latest'], 40),
+        minimum: str(e['minimum'], 40),
+        enforce: e['enforce'] === true && !!str(e['minimum'], 40),
         url: httpsUrl(e['url']),
         note: str(e['note'], 200),
       });
@@ -278,6 +284,18 @@ export function updateHint(
   const own = info?.clients.find((c) => c.id === clientId);
   if (!own || !own.latest || !own.url) return null;
   return compareAppVersions(own.latest, version) > 0 ? { latest: own.latest, url: own.url } : null;
+}
+
+/** "Update needed": this build's own entry has a `minimum` above this
+ *  version. `enforce` = the relay already refuses this version. */
+export function minimumHint(
+  info: RelayInfo | null,
+  version: string = appVersion,
+  clientId: string = RELAY_CLIENT_ID,
+): { minimum: string; url: string; enforce: boolean } | null {
+  const own = info?.clients.find((c) => c.id === clientId);
+  if (!own || !own.minimum) return null;
+  return compareAppVersions(own.minimum, version) > 0 ? { minimum: own.minimum, url: own.url, enforce: own.enforce } : null;
 }
 
 /** "Installs: 3 of 4 in use; unused for 30 days stop counting". '' when

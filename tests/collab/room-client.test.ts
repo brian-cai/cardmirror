@@ -160,7 +160,7 @@ describe('RoomsClient mailbox proof', () => {
     await c.deleteTeamDirectoryMe('cmk1.x');
     expect(asked).toEqual([
       ['PUT', '{"code":"cmk1.x","name":"Sam"}'],
-      ['PUT', '{"code":"cmk1.x","groups":[{"label":"V","members":["cmk1.y"]}]}'],
+      ['PUT', '{"code":"cmk1.x","groups":[{"label":"V","members":["cmk1.y"]}],"optIn":true}'],
       ['DELETE', undefined],
     ]);
     expect(bodies.slice(0, 2)).toEqual([asked[0]![1], asked[1]![1]]);

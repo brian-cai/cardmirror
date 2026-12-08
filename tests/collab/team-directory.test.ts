@@ -325,7 +325,7 @@ describe('offer and Not now', () => {
     expect(directoryState(key).dismissedRevision).toBe(17);
 
     await refreshTeamDirectory(relay.ctx, { now: later() });
-    expect(relay.sent.at(-1)!.headers['If-None-Match']).toBe('"17"');
+    expect(relay.sent.filter((x) => x.method === 'GET').at(-1)!.headers['If-None-Match']).toBe('"17"');
     expect(currentOffer()).toBeNull();
 
     relay.edit({ people: [...DOC.people, { code: CAL, name: 'Cal' }] });
@@ -477,11 +477,11 @@ describe('import', () => {
     // First re-fetch: the directory changed (our own entry) → whole body,
     // nothing new to add, no toast.
     await refreshTeamDirectory(relay.ctx, { now: later() });
-    expect(relay.sent.at(-1)!.headers['If-None-Match']).toBe('"17"');
+    expect(relay.sent.filter((x) => x.method === 'GET').at(-1)!.headers['If-None-Match']).toBe('"17"');
     expect(toasts).toEqual([]);
     await refreshTeamDirectory(relay.ctx, { now: later() });
     // 17 → 18 (our entry) → 19 (the team key this install minted: the list had none).
-    expect(relay.sent.at(-1)!.headers['If-None-Match']).toBe('"19"');
+    expect(relay.sent.filter((x) => x.method === 'GET').at(-1)!.headers['If-None-Match']).toBe('"19"');
     expect(toasts).toEqual([]);
 
     relay.edit({
@@ -700,16 +700,20 @@ describe('auto-add (2026-10-23)', () => {
 
 describe('suggested groups', () => {
   const VAR = { label: 'Varsity', memberCodes: [ANA, BEN] };
-  it('suggests only groups made of teammates, never the team’s own', () => {
+  it('suggests only groups switched on, made of teammates, never the team’s own', () => {
     const d = parseTeamDirectory({ ...DOC, groups: [] })!;
     const groups = [
       { id: 'g1', ...VAR },
       { id: 'g2', label: 'Family', memberCodes: [ANA, 'cmk1.OUTSIDEROUTSIDEROUTSIDEROUTSIDEROUTSIDE000'] },
       { id: 'g3', label: 'Solo', memberCodes: [ANA] },
+      { id: 'g4', label: 'Partners', memberCodes: [ANA, BEN] },
     ];
-    expect(myTeamGroups(d, groups, ME)).toEqual([{ label: 'Varsity', members: [ANA, BEN] }]);
+    const on = ['g1', 'g2', 'g3'];
+    expect(myTeamGroups(d, groups, ME, on)).toEqual([{ label: 'Varsity', members: [ANA, BEN] }]);
+    // Nothing is suggested unless switched on.
+    expect(myTeamGroups(d, groups, ME, [])).toEqual([]);
     const withOfficial = parseTeamDirectory({ ...DOC, groups: [{ label: 'varsity', members: [BEN, ANA] }] })!;
-    expect(myTeamGroups(withOfficial, groups, ME)).toEqual([]);
+    expect(myTeamGroups(withOfficial, groups, ME, on)).toEqual([]);
   });
 
   it('parses suggestions and hides ones you have or made', () => {
@@ -803,7 +807,7 @@ describe('the list is the team (2026-10-23)', () => {
     __resetTeamDirectoryForTests();
     settings.set('pairingPartners', settings.get('pairingPartners').filter((p) => p.code !== ANA));
     await refreshTeamDirectory(relay.ctx, { now: later() });
-    expect(relay.sent.at(-1)!.headers['If-None-Match']).toBeUndefined();
+    expect(relay.sent.filter((x) => x.method === 'GET').at(-1)!.headers['If-None-Match']).toBeUndefined();
     expect(settings.get('pairingPartners').map((p) => p.code)).toContain(ANA);
   });
 });

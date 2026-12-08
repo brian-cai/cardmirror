@@ -96,6 +96,17 @@ describePosix('buildSwapScript', () => {
     expect(script).toContain('open -n "$APP"');
   });
 
+  it('relaunches by default, and never after an install on quit (not even on failure)', () => {
+    expect(script).toContain('RELAUNCH=1');
+    const onQuit = buildSwapScript({ pid: 1, zipPath: '/tmp/u.zip', appBundlePath: '/Applications/CardMirror.app', relaunch: false });
+    expect(onQuit).toContain('RELAUNCH=0');
+    // fail_restore's open is behind the check, and so is the one at the end.
+    expect(onQuit).toContain('[ "$RELAUNCH" = 1 ] && open "$APP"');
+    expect(onQuit.split('\n').filter((l) => /\bopen\b.*"\$APP"/.test(l))).toHaveLength(2);
+    expect(onQuit.split('\n').filter((l) => /^\s*open -n "\$APP"/.test(l))).toHaveLength(1);
+    expect(onQuit).toMatch(/if \[ "\$RELAUNCH" = 1 \]; then\n\s+echo "== swap done; relaunching"\n\s+open -n "\$APP"/);
+  });
+
   it('verifies the new bundle\'s code signature, and its signer, before the swap', () => {
     const verifyIdx = script.indexOf('codesign --verify --deep --strict "$NEWAPP"');
     const signerIdx = script.indexOf('-R="$REQ" "$NEWAPP"');

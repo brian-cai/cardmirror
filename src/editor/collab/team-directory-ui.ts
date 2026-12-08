@@ -88,9 +88,11 @@ export function startTeamDirectory(): void {
   let firstName = false;
   let groupsTimer: ReturnType<typeof setTimeout> | null = null;
   let prevGroups = settings.get('pairingGroups');
+  let prevSuggested = settings.get('pairingSuggestedGroupIds');
   settings.subscribe((st) => {
-    if (st.pairingGroups !== prevGroups) {
+    if (st.pairingGroups !== prevGroups || st.pairingSuggestedGroupIds !== prevSuggested) {
       prevGroups = st.pairingGroups;
+      prevSuggested = st.pairingSuggestedGroupIds;
       if (groupsTimer) clearTimeout(groupsTimer);
       groupsTimer = setTimeout(() => void teamDirectoryContext().then(groupsChanged).catch(() => {}), 2000);
     }
@@ -247,7 +249,7 @@ export function buildSuggestedGroupsSection(onCleanup: (fn: () => void) => void)
     title.textContent = 'Suggested by teammates';
     const desc = document.createElement('div');
     desc.className = 'pmd-settings-row-desc';
-    desc.textContent = 'Groups your teammates made from people on this relay’s team list. Add one to use it in the Send pill. Yours are suggested to them the same way.';
+    desc.textContent = 'Groups your teammates made from people on this relay’s team list. Add one to use it in the Send pill. To suggest one of yours, switch on \u201cSuggest to team\u201d on it under Groups.';
     wrap.append(title, desc);
     const names = new Map(settings.get('pairingPartners').map((p) => [p.code, p.name]));
     for (const g of list) {

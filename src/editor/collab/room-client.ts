@@ -514,7 +514,10 @@ export class RoomsClient {
    *  suggests to the team (team directory v1, optional `suggestedGroups`). */
   async putTeamDirectoryGroups(code: string, groups: { label: string; members: string[] }[]): Promise<number> {
     const path = '/team-directory/me/groups';
-    const sent = JSON.stringify({ code, groups });
+    // optIn: these are groups the user chose to suggest. Relays that keep
+    // suggestions only from opted-in clients ignore a PUT without it (older
+    // builds sent every group); others ignore the field.
+    const sent = JSON.stringify({ code, groups, optIn: true });
     const proof = await this.proof('PUT', code, sent);
     const res = await this.request(path, {
       method: 'PUT',

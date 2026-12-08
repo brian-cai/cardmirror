@@ -17,6 +17,7 @@ import {
   onRelayInfoChanged,
   refreshRelayInfo,
   updateHint,
+  minimumHint,
   RELAY_INFO_REFRESH_MS,
   type RelayInfo,
   type RelayInfoContext,
@@ -195,7 +196,13 @@ export function relayInfoRows(info: RelayInfo | null): Array<[string, Node]> {
     if (installs) rows.push(['Installs', text(installs.replace(/^Installs: /, ''))]);
   }
   const update = updateHint(info);
-  if (update) rows.push(['This app', link(`Update available (${update.latest})`, update.url)]);
+  const needed = minimumHint(info);
+  if (needed) {
+    const text = needed.enforce
+      ? `Update needed: this relay needs ${needed.minimum} or newer`
+      : `Update needed: this relay supports ${needed.minimum} and newer`;
+    rows.push(['This app', needed.url ? link(text, needed.url) : document.createTextNode(text)]);
+  } else if (update) rows.push(['This app', link(`Update available (${update.latest})`, update.url)]);
   return rows;
 }
 
