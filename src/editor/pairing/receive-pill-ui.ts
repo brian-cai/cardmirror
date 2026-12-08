@@ -29,6 +29,8 @@ import { insertReceivedItem, RECEIVE_NEEDS_DOC_MESSAGE } from './inbox-insert.js
 import { showToast } from '../toast.js';
 import { addContact, canAddContact } from './add-contact.js';
 import { parseRoomInvite } from './room-invite.js';
+import { SESSION_COPY_ITEM_TYPE } from './copy-request.js';
+import { openSessionCopy } from './session-copy-open.js';
 import { collabEnabled } from '../collab/collab-gate.js';
 import { offerSharingSetup, sharingReady } from './sharing-setup.js';
 import { collabSettingsAvailable, collabSettingsButton, relaySwitchButton } from './collab-settings-button.js';
@@ -433,12 +435,30 @@ export class ReceivePillController {
       }),
     );
 
+    // A past session someone sent on request: open it as a document.
+    if (item.type === SESSION_COPY_ITEM_TYPE) {
+      const open = document.createElement('button');
+      open.type = 'button';
+      open.className = 'pmd-receive-row-join pmd-receive-row-open-copy';
+      open.textContent = 'Open';
+      open.title = 'Open this copy as a new, unsaved document';
+      open.addEventListener('pointerdown', (e) => e.stopPropagation());
+      open.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.setOpen(false);
+        void openSessionCopy(item).then((ok) => {
+          if (ok) void inboxStore.markRead(item.id);
+        });
+      });
+      row.appendChild(open);
+    }
+
     row.appendChild(this.archiveButton(item));
     row.appendChild(this.deleteButton(() => void inboxStore.remove(item.id)));
 
     row.addEventListener('pointerdown', (e) => {
       if (e.button !== 0) return;
-      if ((e.target as HTMLElement).closest('.pmd-dropzone-row-delete, .pmd-receive-row-archive, .pmd-row-preview')) return;
+      if ((e.target as HTMLElement).closest('.pmd-dropzone-row-delete, .pmd-receive-row-archive, .pmd-row-preview, .pmd-receive-row-open-copy')) return;
       this.dragOutSource = {
         startX: e.clientX,
         startY: e.clientY,

@@ -24,6 +24,7 @@
 import { RoomsError, type RoomsClient } from './room-client.js';
 import { appVersion } from '../install-info.js';
 import { isTeamKey, openTeamBlob, sealTeamBlob, teamBlobBytes, fromBase64Url, toBase64Url } from '../pairing/team-key.js';
+import { looksLikePairingCode } from '../pairing/pairing-ids.js';
 
 /** The `client` field of listings and requests. */
 export const TEAM_SESSIONS_CLIENT = `cardmirror-xtgg/${appVersion}`;
@@ -44,6 +45,10 @@ export interface ListingPayload {
   /** Who's in it now (display names), refreshed by the host as people
    *  come and go. Optional: older clients neither send nor read it. */
   people?: string[];
+  /** The starter's send code, so a teammate can ask them for a copy
+   *  after the session ends (Join → Past sessions → Ask for a copy).
+   *  Optional: older clients neither send nor read it. */
+  startedByCode?: string;
   client: string;
 }
 
@@ -108,6 +113,7 @@ export function buildListingPayload(o: {
   mode: ListingMode;
   shareCode: string;
   people?: readonly string[];
+  startedByCode?: string;
 }): ListingPayload {
   const people = (o.people ?? []).map((n) => n.trim().slice(0, 60)).filter(Boolean).slice(0, LISTING_MAX_PEOPLE);
   return {
@@ -119,6 +125,7 @@ export function buildListingPayload(o: {
     // carries it.
     ...(o.mode === 'open' ? { shareCode: o.shareCode } : {}),
     ...(people.length ? { people } : {}),
+    ...(o.startedByCode && looksLikePairingCode(o.startedByCode) ? { startedByCode: o.startedByCode } : {}),
     client: TEAM_SESSIONS_CLIENT,
   };
 }
@@ -140,6 +147,7 @@ export function parseListingPayload(raw: unknown): Omit<ListingPayload, 'client'
     ...(Array.isArray(r['people'])
       ? { people: r['people'].map((n) => str(n, 60)).filter(Boolean).slice(0, LISTING_MAX_PEOPLE) }
       : {}),
+    ...(looksLikePairingCode(str(r['startedByCode'], 200)) ? { startedByCode: str(r['startedByCode'], 200) } : {}),
   };
 }
 
@@ -290,7 +298,15 @@ function forgetListed(roomId: string): void {
  *  never throws. A room the relay refuses (403/404/410) is forgotten. */
 export async function listRoom(
   ctx: TeamContext,
-  room: { roomId: string; name: string; startedBy: string; mode: ListingMode; shareCode: string; people?: readonly string[] },
+  room: {
+    roomId: string;
+    name: string;
+    startedBy: string;
+    mode: ListingMode;
+    shareCode: string;
+    people?: readonly string[];
+    startedByCode?: string;
+  },
 ): Promise<boolean> {
   try {
     const support = await teamSessionsSupport(ctx.client, ctx.baseUrl);
@@ -361,6 +377,8 @@ export interface PastTeamSessionEntry {
   startedBy: string;
   /** Who was in it when the host last updated the listing ([] = not said). */
   people: string[];
+  /** The starter's send code (newer clients list it). */
+  startedByCode?: string;
   createdAt: number;
   lastActivity: number;
   endedAt: number;
@@ -383,6 +401,7 @@ export async function loadPastTeamSessions(ctx: TeamContext): Promise<PastTeamSe
         name: listing.name,
         startedBy: listing.startedBy,
         people: listing.people ?? [],
+        ...(listing.startedByCode ? { startedByCode: listing.startedByCode } : {}),
         createdAt: s.createdAt,
         lastActivity: s.lastActivity,
         endedAt: s.endedAt,

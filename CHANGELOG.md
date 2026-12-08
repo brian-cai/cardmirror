@@ -5,6 +5,21 @@ changes in each release, written for users of the editor. For
 in-depth rationale and implementation context behind each entry,
 see `DETAILED_CHANGELOG.md`.
 
+## 1.19.1 — 2026-12-08
+
+### Added
+
+- **Ask for a copy.** Join session → Past sessions: a team session you
+  weren't in has **Ask for a copy**. It asks whoever started it (or a
+  contact who was in it) for the document as it ended; they're asked in a
+  dialog, and if they send it, it arrives in your Inbox with **Open**,
+  which opens it as a new document. Both of you need 1.19.1.
+- **Past sessions grouped by who started them**: yours first, then each
+  person's, most recent first.
+- **Keep past sessions for 6 months** (Settings → Collaboration, off by
+  default): this computer keeps each session's history 6 months instead
+  of 30 days, at most 500 MB in all.
+
 ## 1.19.0 — 2026-12-08
 
 Brings in the original CardMirror's changes from 1.17.3 to 1.18.2. Left

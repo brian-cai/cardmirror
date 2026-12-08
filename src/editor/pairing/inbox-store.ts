@@ -19,6 +19,7 @@
 
 import { getElectronHost } from '../host/index.js';
 import { settings } from '../settings.js';
+import { isCopyRequest } from './copy-request.js';
 import { cleanSubject } from './send-subject.js';
 
 export interface InboxItem {
@@ -149,14 +150,25 @@ class InboxStore {
    *  persisted list (so unblocking restores them) but never surface in any
    *  view — list, unread count, or subscriber snapshots. */
   private visible(items: InboxItem[]): InboxItem[] {
-    return filterBlockedItems(items, settings.get('pairingBlockedCodes')).filter((it) => !it.archived);
+    return filterBlockedItems(items, settings.get('pairingBlockedCodes')).filter(
+      (it) => !it.archived && !isCopyRequest(it),
+    );
+  }
+
+  /** Requests for a copy of a past session (copy-request.ts), oldest
+   *  first, blocked senders removed. Not cards: they appear only here,
+   *  never in `list`, the counts or the Archive. */
+  copyRequests(): InboxItem[] {
+    return filterBlockedItems(this.items, settings.get('pairingBlockedCodes')).filter(isCopyRequest);
   }
 
   /** The Archive: items the user moved out of the inbox (blocked senders
    *  removed, same order as `list`). They appear nowhere else — not in
    *  `list`, the unread count, or subscriber snapshots. */
   archivedList(): InboxItem[] {
-    return filterBlockedItems(this.items, settings.get('pairingBlockedCodes')).filter((it) => it.archived === true);
+    return filterBlockedItems(this.items, settings.get('pairingBlockedCodes')).filter(
+      (it) => it.archived === true && !isCopyRequest(it),
+    );
   }
 
   /** Move one item to the Archive, or back to the inbox. Archiving also

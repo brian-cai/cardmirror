@@ -98,6 +98,8 @@ export interface PastTeamRow {
   name: string;
   startedBy: string;
   people: string[];
+  /** The starter's send code (newer listings carry it). */
+  startedByCode?: string;
   createdAt: number;
   lastActivity: number;
   endedAt: number;
@@ -190,6 +192,9 @@ export interface TeamSessionsSource {
   alreadyRequested(roomId: string): boolean;
   /** The team's ended sessions (null: the relay doesn't keep them). */
   loadPast?(): Promise<PastTeamRow[] | null>;
+  /** Ask someone who was in an ended session for a copy of it. */
+  askCopy?(row: PastTeamRow): Promise<{ ok: boolean; message: string }>;
+  copyAsked?(roomId: string): boolean;
   /** Refresh period while the dialog is open (default 15 s). */
   refreshMs?: number;
 }
@@ -683,6 +688,11 @@ export function pickSessionToJoin(
       pastList.className = 'pmd-home-sessions pmd-rejoin-list';
       pastList.setAttribute('role', 'list');
       pastSection.appendChild(pastList);
+      const pastNote = document.createElement('div');
+      pastNote.className = 'pmd-rejoin-team-note';
+      pastNote.setAttribute('role', 'status');
+      pastNote.hidden = true;
+      pastSection.appendChild(pastNote);
       body.appendChild(pastSection);
       const shownElsewhere = (roomId: string): boolean => candidates.some((c) => c.roomId === roomId);
       const renderPast = (rows: readonly PastRow[]): void => {
@@ -736,6 +746,27 @@ export function pickSessionToJoin(
             btn.textContent = 'Open a copy';
             btn.title = 'Pick a point in this session and open it as a new document';
             btn.addEventListener('click', () => finish({ kind: 'history', roomId: p.roomId, title: p.title }));
+            wrap.appendChild(btn);
+          } else if (t && team?.askCopy) {
+            const asked = team.copyAsked?.(p.roomId) ?? false;
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = 'pmd-rejoin-team-btn pmd-rejoin-ask-copy';
+            btn.textContent = asked ? 'Asked' : 'Ask for a copy';
+            btn.disabled = asked;
+            btn.title = `This computer wasn\u2019t in this session. Ask ${
+              startedBy && startedBy !== 'A teammate' ? startedBy : 'whoever ran it'
+            } to send you the document as it ended.`;
+            btn.addEventListener('click', () => {
+              btn.disabled = true;
+              btn.textContent = 'Asking\u2026';
+              void team.askCopy!(t).then((res) => {
+                btn.textContent = res.ok ? 'Asked' : 'Ask for a copy';
+                btn.disabled = res.ok;
+                pastNote.hidden = false;
+                pastNote.textContent = res.message;
+              });
+            });
             wrap.appendChild(btn);
           } else {
             const note = document.createElement('span');

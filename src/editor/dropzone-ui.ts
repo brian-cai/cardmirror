@@ -483,6 +483,7 @@ export function typeBadge(type: string): { kind: string; label: string } {
     case 'undertag': return { kind: 'tag', label: 'UND' };
     case 'paragraph': return { kind: 'text', label: 'TXT' };
     case 'text': return { kind: 'text', label: 'TXT' };
+    case 'session-copy': return { kind: 'generic', label: 'DOC' };
     default: return { kind: 'generic', label: 'ITM' };
   }
 }

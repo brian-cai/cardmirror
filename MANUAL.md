@@ -2005,16 +2005,25 @@ left in the last week, while they are still running. Click one to rejoin. The
 ✕ on a left session forgets it. Typing in the box searches every list by
 session name, who started it and who was in it.
 
-**Past sessions** (desktop) lists every session from the last 30 days that
-can't be rejoined anymore: the host ended it, or it went idle. Each row shows
+**Past sessions** (desktop) lists every session from the last 30 days (6
+months with Settings → Collaboration → **Keep past sessions for 6 months**)
+that can't be rejoined anymore: the host ended it, or it went idle. Each row shows
 the session's name, who started it, who was in it, when you used it, and your
 local file with when it was last saved. **Open a copy** lets you pick any
-point in the session and opens it as a new document.
+point in the session and opens it as a new document. When more than one
+person started them, the sessions are grouped by who started them: yours
+first, then each person's, most recent first.
 
 On a team relay that keeps them, Past sessions also lists every session your
 team listed in the last 90 days, even ones you weren't in (marked TEAM), with
 who started it, who was in it and when it ran. This computer has no copy of
-those: ask whoever ran it for the file. Sessions started with "don't list",
+those: **Ask for a copy** asks whoever started it (or, if they're not in
+your contacts, a contact who was in it) to send it. They're asked in a
+dialog; if they agree, the document as the session ended arrives in your
+Inbox, where **Open** (Open as document in the Inbox window) opens it as a
+new, unsaved document. It only reaches them if they're on 1.19.1 or later
+and still have the session (30 days, or 6 months with the setting).
+Sessions started with "don't list",
 or from versions without team sessions, aren't there. When the sessions
 listed were started by more than one person, **Started by** narrows every
 list to one person's sessions (or your own).

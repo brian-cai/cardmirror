@@ -462,6 +462,14 @@ export function createVersionMaterializer(
   return (frontier) => materializeFrom(source, frontier);
 }
 
+/** The document as a session's history ends: its latest state. */
+export function latestVersion(snapshot: Uint8Array): PMNode {
+  const ldoc = new LoroDoc();
+  configTextStyle(ldoc);
+  ldoc.import(snapshot);
+  return createNodeFromLoroObj(schema, ldoc.getMap('doc') as never, new Map()) as PMNode;
+}
+
 export function materializeVersion(
   snapshot: Uint8Array,
   frontier: VersionRow['frontier'],

@@ -245,6 +245,35 @@ describe('past sessions: this machine and the team (2026-12-07)', () => {
     expect(groupPastByStarter([rows[0]!], 'Brian')).toHaveLength(1);
   });
 
+  it('a team-only past session offers Ask for a copy when the source can ask', async () => {
+    const now = Date.now();
+    const asked: string[] = [];
+    const team: TeamSessionsSource = {
+      load: async () => [],
+      loadPast: async () => [teamRow('t1', now - 3_600_000, 'Sam')],
+      request: async () => ({ ok: true, message: '' }),
+      alreadyRequested: () => false,
+      askCopy: async (row) => {
+        asked.push(row.roomId);
+        return { ok: true, message: 'Asked Sam.' };
+      },
+      copyAsked: () => false,
+    };
+    const pending = pickSessionToJoin([], team, []);
+    for (let i = 0; i < 3; i++) await new Promise((r) => setTimeout(r, 0));
+    const btn = document.querySelector<HTMLButtonElement>('.pmd-rejoin-past .pmd-rejoin-ask-copy')!;
+    expect(btn.textContent).toBe('Ask for a copy');
+    expect(document.querySelector('.pmd-rejoin-past .pmd-rejoin-past-note')).toBeNull();
+    btn.click();
+    for (let i = 0; i < 3; i++) await new Promise((r) => setTimeout(r, 0));
+    expect(asked).toEqual(['t1']);
+    expect(btn.textContent).toBe('Asked');
+    expect(btn.disabled).toBe(true);
+    expect(document.querySelector('.pmd-rejoin-past .pmd-rejoin-team-note')!.textContent).toBe('Asked Sam.');
+    document.querySelector<HTMLButtonElement>('.pmd-route-cancel')!.click();
+    expect(await pending).toBeNull();
+  });
+
   it('starter keys: me by name or "you", unknowns empty, case-insensitive', () => {
     expect(starterKey('you', 'Brian')).toBe(STARTER_ME);
     expect(starterKey(' brian ', 'Brian')).toBe(STARTER_ME);

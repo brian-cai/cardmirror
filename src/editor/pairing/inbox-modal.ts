@@ -68,6 +68,8 @@ import {
   type RecencyFilter,
 } from './inbox-search.js';
 import { parseRoomInvite } from './room-invite.js';
+import { SESSION_COPY_ITEM_TYPE } from './copy-request.js';
+import { openSessionCopy } from './session-copy-open.js';
 import { appendInviteRowContent, appendReceiveRowContent, inviteRowLabel } from './receive-row.js';
 
 /** How long after the last keystroke a note is saved. */
@@ -378,6 +380,17 @@ export function openInboxModal(deps: InboxModalDeps, selectId?: string, showView
   quickTool.label.textContent = 'Make quick card';
   const quickBtn = quickTool.el;
   quickBtn.title = 'Save this message as a quick card and open it in Manage Quick Cards';
+  // A past session someone sent on request (copy-request.ts): open it
+  // as a new, unsaved document.
+  const openCopyTool = toolButton('pmd-inbox-open-copy', 'open');
+  openCopyTool.label.textContent = 'Open as document';
+  const openCopyBtn = openCopyTool.el;
+  openCopyBtn.title = 'Open this copy as a new, unsaved document';
+  openCopyBtn.hidden = true;
+  openCopyBtn.addEventListener('click', () => {
+    const item = selected();
+    if (item?.type === SESSION_COPY_ITEM_TYPE) void openSessionCopy(item);
+  });
   // Send the card to the speech document / the dropzone shelf (each
   // live only while its destination exists: card-send-buttons.ts).
   const sendButtons = buildCardSendButtons(() => {
@@ -422,7 +435,7 @@ export function openInboxModal(deps: InboxModalDeps, selectId?: string, showView
   readTool.label.remove();
   const readBtn = readTool.el;
   readBtn.setAttribute('aria-label', 'Read mode');
-  toolbar.append(archiveBtn, removeBtn, quickBtn, copyBtn, sendButtons.speech, sendButtons.dropzone, blockBtn, readBtn);
+  toolbar.append(archiveBtn, removeBtn, openCopyBtn, quickBtn, copyBtn, sendButtons.speech, sendButtons.dropzone, blockBtn, readBtn);
 
   /** One row of the list. */
   interface Shown {
@@ -788,6 +801,7 @@ export function openInboxModal(deps: InboxModalDeps, selectId?: string, showView
     destroyPreview();
     const cardControls = (on: boolean): void => {
       quickBtn.hidden = !on || !deps.openQuickCard;
+      openCopyBtn.hidden = !on || item?.type !== SESSION_COPY_ITEM_TYPE;
       sendButtons.speech.hidden = !on;
       sendButtons.dropzone.hidden = !on;
       readBtn.hidden = !on;

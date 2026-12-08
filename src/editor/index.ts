@@ -289,6 +289,7 @@ import { isSyncOrigin } from './sync-origin.js';
 import { listSessionRecords, deleteSessionRecord, subscribeSessionRecords } from './collab/collab-store.js';
 import { collabEnabled } from './collab/collab-gate.js';
 import { parseJoinLinkHash } from './collab/join-link.js';
+import { installCopyRequestHandler } from './collab/session-copy.js';
 import { setRePickOpener, setOpenSourceOpener } from './transclusion-actions.js';
 import { isLiteBuild } from './lite.js';
 import { isTransclusionNode, fragmentHasZone } from './transclusion.js';
@@ -9586,6 +9587,7 @@ function ensureDiskBadge(): void {
   getElectronHost()?.onReopenRequested?.(({ path, changed, fromSelf }) => void onReopenRequested(path, changed, fromSelf));
   installWindowSleepClient();
   installSessionHistoryRetention();
+  installCopyRequestHandler();
   installDocCacheClient();
   subscribeTimer(() => refreshDiskBadge());
 }
