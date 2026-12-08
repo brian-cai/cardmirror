@@ -1134,7 +1134,7 @@ describe('document/view split prototype — tables, live views, AI edit locks', 
     report('NO guard, tables in views, atomic', atomic);
     // Recorded, not asserted clean: these are the setups that fail.
     expect(perTr.findings.length).toBeGreaterThan(0);
-  });
+  }, 30_000); // two full sweeps: over 5 s on a loaded machine
 
   it('RECORD: followers without the table plugin stay in sync but behave differently from today', () => {
     const r = sweep({ followerTables: false, atomic: false, guard: true }, SEEDS, OPS_PER_SEED);

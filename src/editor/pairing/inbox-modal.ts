@@ -435,7 +435,7 @@ export function openInboxModal(deps: InboxModalDeps, selectId?: string, showView
   readTool.label.remove();
   const readBtn = readTool.el;
   readBtn.setAttribute('aria-label', 'Read mode');
-  toolbar.append(archiveBtn, removeBtn, openCopyBtn, quickBtn, copyBtn, sendButtons.speech, sendButtons.dropzone, blockBtn, readBtn);
+  toolbar.append(archiveBtn, removeBtn, quickBtn, copyBtn, sendButtons.speech, sendButtons.dropzone, blockBtn, readBtn);
 
   /** One row of the list. */
   interface Shown {
@@ -801,7 +801,13 @@ export function openInboxModal(deps: InboxModalDeps, selectId?: string, showView
     destroyPreview();
     const cardControls = (on: boolean): void => {
       quickBtn.hidden = !on || !deps.openQuickCard;
-      openCopyBtn.hidden = !on || item?.type !== SESSION_COPY_ITEM_TYPE;
+      // In the toolbar only while a session copy is open.
+      if (on && item?.type === SESSION_COPY_ITEM_TYPE) {
+        openCopyBtn.hidden = false;
+        if (!openCopyBtn.isConnected) toolbar.insertBefore(openCopyBtn, quickBtn);
+      } else {
+        openCopyBtn.remove();
+      }
       sendButtons.speech.hidden = !on;
       sendButtons.dropzone.hidden = !on;
       readBtn.hidden = !on;

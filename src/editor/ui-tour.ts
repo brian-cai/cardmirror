@@ -421,6 +421,13 @@ export class UiTourController {
 
   /** Reposition tick: dynamic advance conditions + live layout. */
   private onTick(): void {
+    // The page went away under a running tour (a window torn down
+    // mid-tour; a test environment closing): stop, don't throw.
+    if (typeof window === 'undefined' || !this.root?.isConnected) {
+      if (this.tick !== null) clearInterval(this.tick);
+      this.tick = null;
+      return;
+    }
     const step = this.steps[this.index];
     if (!step) return;
     if (step.advanceWhen?.()) {

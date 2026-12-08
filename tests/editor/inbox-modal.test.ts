@@ -986,6 +986,29 @@ describe('Inbox window', () => {
     expect(true).toBe(true);
   });
 
+describe('a session copy (Ask for a copy)', () => {
+  it('gets Open as document; a card does not; a copy request never shows', async () => {
+    const COPY: InboxItem = { ...base, id: 'rx-9', label: 'Round 3 Neg', type: 'session-copy', sliceJson: cardSlice('Whole doc', 'everything'), receivedAt: 9000 };
+    const REQ: InboxItem = {
+      ...base,
+      id: 'rx-10',
+      label: 'Copy of “R3”?',
+      type: 'copy-request',
+      sliceJson: { ...(cardSlice('x', 'y') as object), copyRequest: { roomId: 'a1b2c3d4e5f60718', title: 'R3', endedAt: 1 } },
+      receivedAt: 9500,
+    };
+    inboxStore.addIncoming([COPY, REQ]);
+    open();
+    expect(rows().map((r) => r.dataset['id'])).not.toContain('rx-10');
+    rows().find((r) => r.dataset['id'] === 'rx-9')!.click();
+    await settle();
+    expect(dialog().querySelector('.pmd-inbox-open-copy')?.textContent).toBe('Open as document');
+    rows().find((r) => r.dataset['id'] === 'rx-1')!.click();
+    await settle();
+    expect(dialog().querySelector('.pmd-inbox-open-copy')).toBeNull();
+  });
+});
+
 describe('the sender in the message heading', () => {
   it('copies the sender\'s pairing code when clicked', async () => {
     const copied: string[] = [];
