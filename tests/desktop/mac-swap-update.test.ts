@@ -154,3 +154,89 @@ describe('shouldOfferMoveAtLaunch', () => {
     expect(shouldOfferMoveAtLaunch({ ...base, platform: 'win32' })).toBe(false);
   });
 });
+
+// The install-on-quit script, run for real on an ad-hoc-signed stand-in
+// bundle (macOS only: ditto, codesign). Never opens anything: relaunch is
+// off, and the stand-in has no Info.plist for `open` to launch anyway.
+describe.skipIf(process.platform !== 'darwin')('install on quit (script run for real)', () => {
+  const { execFileSync, spawn, spawnSync } = require('node:child_process') as typeof import('node:child_process');
+  const { writeFileSync, readFileSync, existsSync } = require('node:fs') as typeof import('node:fs');
+
+  function makeApp(dir: string, marker: string): string {
+    const app = path.join(dir, 'CardMirror.app');
+    mkdirSync(path.join(app, 'Contents', 'MacOS'), { recursive: true });
+    mkdirSync(path.join(app, 'Contents', 'Resources'), { recursive: true });
+    // A real Mach-O executable (sleep) so the bundle can be signed and run.
+    execFileSync('cp', ['/bin/sleep', path.join(app, 'Contents', 'MacOS', 'cardmirror')]);
+    writeFileSync(path.join(app, 'Contents', 'Resources', 'marker.txt'), marker);
+    writeFileSync(
+      path.join(app, 'Contents', 'Info.plist'),
+      '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">\n' +
+        '<plist version="1.0"><dict><key>CFBundleExecutable</key><string>cardmirror</string>' +
+        '<key>CFBundleIdentifier</key><string>test.cardmirror.swap</string></dict></plist>\n',
+    );
+    execFileSync('codesign', ['-s', '-', '--force', '--deep', app], { stdio: 'ignore' });
+    return app;
+  }
+  const deadPid = (): number => {
+    const r = spawnSync('/usr/bin/true');
+    return r.pid!;
+  };
+  const run = (dir: string, zipPath: string, app: string): void => {
+    const script = path.join(dir, 'swap.sh');
+    writeFileSync(script, buildSwapScript({ pid: deadPid(), zipPath, appBundlePath: app, relaunch: false }));
+    execFileSync('/bin/bash', [script], { env: { ...process.env, TMPDIR: dir } });
+  };
+  const marker = (app: string): string => readFileSync(path.join(app, 'Contents', 'Resources', 'marker.txt'), 'utf8');
+
+  function setup(): { dir: string; app: string; zip: string } {
+    const dir = mkdtempSync(path.join(os.tmpdir(), 'cm-swap-run-'));
+    const installed = path.join(dir, 'installed');
+    const next = path.join(dir, 'next');
+    mkdirSync(installed);
+    mkdirSync(next);
+    const app = makeApp(installed, 'OLD');
+    const zip = path.join(dir, 'update.zip');
+    execFileSync('ditto', ['-c', '-k', '--keepParent', makeApp(next, 'NEW'), zip]);
+    return { dir, app, zip };
+  }
+
+  it('swaps in the new bundle', () => {
+    const { dir, app, zip } = setup();
+    try {
+      run(dir, zip, app);
+      expect(marker(app)).toContain('NEW');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('a corrupt zip leaves the old bundle in place', () => {
+    const { dir, app } = setup();
+    try {
+      const bad = path.join(dir, 'bad.zip');
+      writeFileSync(bad, 'not a zip');
+      try {
+        run(dir, bad, app);
+      } catch {
+        /* exit 1 is the failure path */
+      }
+      expect(marker(app)).toContain('OLD');
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it('leaves the bundle alone when the app was opened again', () => {
+    const { dir, app, zip } = setup();
+    const running = spawn(path.join(app, 'Contents', 'MacOS', 'cardmirror'), ['30'], { stdio: 'ignore' });
+    try {
+      run(dir, zip, app);
+      expect(marker(app)).toContain('OLD');
+      expect(existsSync(zip)).toBe(true);
+    } finally {
+      running.kill();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+});

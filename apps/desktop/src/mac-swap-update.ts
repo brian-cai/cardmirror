@@ -133,6 +133,16 @@ fi
 # user through Gatekeeper again.
 xattr -dr com.apple.quarantine "$NEWAPP" 2>/dev/null || true
 
+# Installing on quit: the user may have opened CardMirror again while this
+# ran. Never move a bundle that is running; the staged zip stays for next time.
+# (ps runs first and alone: a grep in the same pipeline would match itself.)
+PROCS=$(ps -axo command=)
+if [ "$RELAUNCH" = 0 ] && printf '%s\n' "$PROCS" | grep -qF -- "$APP/Contents/MacOS/"; then
+  echo "app is running again; leaving the update for next time"
+  rm -rf "$STAGE"
+  exit 0
+fi
+
 mv "$APP" "$STAGE/previous.app" || fail_restore "could not move old bundle aside"
 if ! mv "$NEWAPP" "$APP"; then
   fail_restore "swap failed"

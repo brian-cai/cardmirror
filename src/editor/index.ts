@@ -1073,7 +1073,8 @@ if (document.title === 'CardMirror') document.title = windowTitle(null);
       confirm: confirmDialog,
       relayMinimum: () => minimumHint(currentRelayInfo())?.minimum ?? null,
       onRelayChange: (fn) => onRelayInfoChanged(() => fn()),
-      checkNow: () => void checkForUpdatesNow({ quiet: true }),
+      // The launch check's path: silent on every outcome (errors included).
+      checkNow: () => void chipHost.triggerAutoUpdateCheck().catch(() => {}),
     });
   }
 }
