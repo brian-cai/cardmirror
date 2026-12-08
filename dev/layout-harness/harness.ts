@@ -81,8 +81,13 @@ const team = (rows: TeamSessionRow[], pastRows: PastTeamRow[] = []) => ({
   loadPast: async () => pastRows,
   request: async () => ({ ok: true, message: 'Request sent' }),
   alreadyRequested: () => false,
+  askCopy: async () => ({ ok: true, message: 'Asked Ana Lopez. The copy arrives in your Inbox when they send it.' }),
+  copyAsked: () => false,
   refreshMs: 3_600_000,
 });
+
+// The first-run tour would sit over every screenshot.
+settings.set('hasSeenUiTour', true);
 
 const LONG_TEXT = Array.from({ length: 40 }, (_, i) => `Line ${i + 1}: the card you sent to Ana Lopez could not be delivered because the relay at https://relay.example-team-with-a-long-name.org/v1/mailbox/cmk1.${'q'.repeat(43)} refused it.`).join('\n');
 
