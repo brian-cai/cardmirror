@@ -20,6 +20,15 @@ see `DETAILED_CHANGELOG.md`.
   default): this computer keeps each session's history 6 months instead
   of 30 days, at most 500 MB in all.
 
+### Fixed
+
+- **Big shared documents no longer stall every 20–60 seconds.** Saving a
+  session's history wrote the whole document each time (0.3–0.8 s frozen
+  on a 20 MB file, once a minute); it now writes only what changed since
+  the last save, in about a millisecond.
+- Opening a received document copy from the Receive pill opens it rather
+  than pasting it into the document in front of you.
+
 ## 1.19.0 — 2026-12-08
 
 Brings in the original CardMirror's changes from 1.17.3 to 1.18.2. Left
