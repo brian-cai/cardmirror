@@ -3,20 +3,26 @@
  * an ended session asks someone who was for the document as it ended.
  *
  * Two mailbox items, both ordinary sealed pairing messages:
- *  - `copy-request` {roomId, title, endedAt}: "please send me this
- *    session". It is not a card, so the inbox keeps it out of every card
- *    list and count; the receiver is asked about it in a dialog
+ *  - `copy-request`: "please send me this session". Its slice is a line
+ *    of text saying so (what a build without this feature shows: the
+ *    original CardMirror, whose versions will pass the floor below), and
+ *    the request itself rides beside the slice as `copyRequest` {roomId,
+ *    title, endedAt}. This build keeps it out of every card list and
+ *    count; the receiver is asked about it in a dialog
  *    (collab/session-copy.ts) and the request goes once answered.
  *  - `session-copy`: the reply, an ordinary card item whose slice is the
  *    whole document. Everything that handles cards handles it (preview,
  *    insert, drag), and the Receive pill adds Open, which opens it as a
  *    new unsaved document.
  *
- * Both carry SESSION_COPY_MIN_VERSION as the envelope floor, so a build
- * that doesn't know them gets the "update to receive this" path instead
- * of a dead row. Zero collab/Loro imports: the inbox store uses this.
+ * Both carry SESSION_COPY_MIN_VERSION as the envelope floor, so an older
+ * build gets the "update to receive this" path. The floor compares
+ * versions only, not which build, hence the readable text above. Zero
+ * collab/Loro imports: the inbox store uses this.
  */
 
+import { Fragment, Slice } from 'prosemirror-model';
+import { schema } from '../../schema/index.js';
 import type { SendItem } from './relay-client.js';
 import type { InboxItem } from './inbox-store.js';
 import type { PairingPartner } from '../settings.js';
@@ -35,18 +41,28 @@ export interface CopyRequestPayload {
   endedAt: number;
 }
 
-export function buildCopyRequestItem(p: CopyRequestPayload): SendItem {
+export function buildCopyRequestItem(p: CopyRequestPayload, from: string): SendItem {
+  const who = from.trim() || 'A teammate';
+  const text =
+    `${who} asks for a copy of \u201c${p.title || 'a co-editing session'}\u201d, a co-editing session ` +
+    `you started or were in. To send it, open Join session \u2192 Past sessions \u2192 Open a copy, ` +
+    `save it, and send them the file.`;
+  const para = schema.nodes['paragraph']!.create(null, schema.text(text));
   return {
-    label: p.title || 'Co-editing session',
+    label: `Copy of \u201c${p.title || 'a session'}\u201d?`,
     type: COPY_REQUEST_ITEM_TYPE,
-    sliceJson: { roomId: p.roomId, title: p.title, endedAt: p.endedAt },
+    sliceJson: {
+      ...new Slice(Fragment.from(para), 0, 0).toJSON(),
+      copyRequest: { roomId: p.roomId, title: p.title, endedAt: p.endedAt },
+    },
   };
 }
 
 /** A copy request's payload, or null when the item isn't a well-formed one. */
 export function parseCopyRequest(item: Pick<InboxItem, 'type' | 'sliceJson'>): CopyRequestPayload | null {
   if (item.type !== COPY_REQUEST_ITEM_TYPE) return null;
-  const p = item.sliceJson as Record<string, unknown> | null;
+  const outer = item.sliceJson as Record<string, unknown> | null;
+  const p = outer && typeof outer === 'object' ? (outer['copyRequest'] as Record<string, unknown> | null) : null;
   if (!p || typeof p !== 'object') return null;
   const roomId = p['roomId'];
   if (typeof roomId !== 'string' || !/^[A-Za-z0-9_-]{4,128}$/.test(roomId)) return null;

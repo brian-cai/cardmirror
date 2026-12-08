@@ -19,6 +19,7 @@ import {
 } from '../../src/editor/pairing/copy-request.js';
 import { inboxStore, type InboxItem } from '../../src/editor/pairing/inbox-store.js';
 import { settings } from '../../src/editor/settings.js';
+import { checkedSliceFromJSON } from '../../src/schema/slice-check.js';
 import { createLoroPeers, settle, findText, type LoroPeer } from './_loro-helpers.js';
 
 const sent: { codes: string[]; item: { label: string; type: string; sliceJson: unknown }; opts: unknown }[] = [];
@@ -52,7 +53,7 @@ function seedInbox(items: InboxItem[]): void {
 }
 
 function request(id: string, roomId: string, over: Partial<InboxItem> = {}): InboxItem {
-  const it = buildCopyRequestItem({ roomId, title: 'Round 3 Neg', endedAt: Date.now() - 86_400_000 });
+  const it = buildCopyRequestItem({ roomId, title: 'Round 3 Neg', endedAt: Date.now() - 86_400_000 }, 'Ana');
   return {
     id,
     label: it.label,
@@ -87,10 +88,14 @@ afterEach(async () => {
 
 describe('the copy request item', () => {
   it('round-trips, and rejects anything that is not one', () => {
-    const it = buildCopyRequestItem({ roomId: 'a1b2c3d4e5f60718', title: 'R3', endedAt: 5 });
+    const it = buildCopyRequestItem({ roomId: 'a1b2c3d4e5f60718', title: 'R3', endedAt: 5 }, 'Ana');
     expect(parseCopyRequest(it)).toEqual({ roomId: 'a1b2c3d4e5f60718', title: 'R3', endedAt: 5 });
+    // A build without the feature (the original CardMirror passes the
+    // version floor too) shows it as a readable line of text.
+    const slice = checkedSliceFromJSON(it.sliceJson);
+    expect(slice.content.textBetween(0, slice.content.size)).toContain('Ana asks for a copy of \u201cR3\u201d');
     expect(parseCopyRequest({ type: 'card', sliceJson: it.sliceJson })).toBeNull();
-    expect(parseCopyRequest({ type: it.type, sliceJson: { roomId: '../etc' } })).toBeNull();
+    expect(parseCopyRequest({ type: it.type, sliceJson: { copyRequest: { roomId: '../etc' } } })).toBeNull();
     expect(parseCopyRequest({ type: it.type, sliceJson: null })).toBeNull();
   });
 });

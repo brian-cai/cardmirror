@@ -87,7 +87,7 @@ export async function askForCopy(row: AskableRow): Promise<{ ok: boolean; messag
   const targets = sources.some((s) => s.starter) ? sources.filter((s) => s.starter).slice(0, 1) : sources.slice(0, 5);
   const res = await pairingRelayClient.send(
     targets.map((t) => t.code),
-    buildCopyRequestItem({ roomId: row.roomId, title: row.name, endedAt: row.endedAt }),
+    buildCopyRequestItem({ roomId: row.roomId, title: row.name, endedAt: row.endedAt }, settings.get('pairingDisplayName')),
     { minReceiverVersion: SESSION_COPY_MIN_VERSION, subject: `Copy of “${row.name}”?` },
   );
   if (res.ok === 0) return { ok: false, message: 'Couldn’t send the request. Check your connection and try again.' };

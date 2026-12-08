@@ -446,9 +446,7 @@ export class ReceivePillController {
       open.addEventListener('click', (e) => {
         e.stopPropagation();
         this.setOpen(false);
-        void openSessionCopy(item).then((ok) => {
-          if (ok) void inboxStore.markRead(item.id);
-        });
+        void openSessionCopy(item);
       });
       row.appendChild(open);
     }
@@ -640,6 +638,11 @@ export class ReceivePillController {
     if (!src) return;
     if (src.started) {
       dragController.commit({ copy: true });
+    } else if (src.item.type === SESSION_COPY_ITEM_TYPE) {
+      // A whole document: a click opens it (dragging still inserts it).
+      const item = src.item;
+      this.setOpen(false);
+      void openSessionCopy(item);
     } else {
       this.insertItem(src.item, src.altKey || e.altKey);
     }

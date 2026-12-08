@@ -265,7 +265,7 @@ export async function loadRejoinCandidates(isLive: (roomId: string) => boolean):
   return buildRejoinCandidates(records, recents, isLive);
 }
 
-/** This machine's session-history files (desktop; kept 30 days). */
+/** This machine's session-history files (desktop; kept 30 days, or 6 months with pastSessionsKeepLonger). */
 export async function loadSessionHistory(): Promise<HistoryMeta[]> {
   try {
     return (await getElectronHost()?.listHistory()) ?? [];
