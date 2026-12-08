@@ -44,7 +44,9 @@ async function closeAsks(): Promise<boolean> {
   return false;
 }
 
-describe('three-pane save flows (whole app, fake disk)', () => {
+// Three-pane is retired in this build (settings.ts forces multiDocWorkspace
+// off), so the app boots single-pane here and these flows don't apply.
+describe.skip('three-pane save flows (whole app, fake disk)', () => {
   it('opens the file into a pane, clean', async () => {
     expect(document.querySelector('.pmd-multi-pane, .pmd-pane')).not.toBeNull();
     expect(app.view().state.doc.textContent).toBe('TagBody text');

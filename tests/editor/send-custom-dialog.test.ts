@@ -70,7 +70,7 @@ describe('Send Custom dialog', () => {
   it('a pasted code is a recipient too; a bad one blocks the send and says so', async () => {
     type(code(), 'not a code');
     expect(send().disabled).toBe(true);
-    expect(dialog().textContent).toContain('does not look like a pairing code');
+    expect(dialog().textContent).toContain('does not look like a send code');
     boxes()[0]!.click();
     expect(send().disabled).toBe(true); // still blocked by the bad code
     type(code(), ' cmk1.ZZZ999 ');

@@ -60,8 +60,10 @@ export function countReadAloudSplit(doc: PMNode, from?: number, to?: number): Re
     const c = countSubtree(doc);
     return { body: c.body, other: c.other };
   }
-  const lo = from ?? 0;
-  const hi = to ?? doc.content.size;
+  return countRange(doc, from ?? 0, to ?? doc.content.size);
+}
+
+function countRange(doc: PMNode, lo: number, hi: number): ReadAloudCounts {
   const counts: ReadAloudCounts = { body: 0, other: 0 };
   if (lo >= hi) return counts;
   // A formatting change inside a word splits it across two text runs;
@@ -112,12 +114,16 @@ const subtreeCounts = new WeakMap<PMNode, ReadAloudCounts>();
 function countSubtree(node: PMNode): ReadAloudCounts {
   const cached = subtreeCounts.get(node);
   if (cached) return cached;
+  // A textblock's runs are counted together, so a word split across two
+  // runs by a formatting change counts once (countRange).
+  if (node.inlineContent) {
+    const c = countRange(node, 0, node.content.size);
+    subtreeCounts.set(node, c);
+    return c;
+  }
   const counts: ReadAloudCounts = { body: 0, other: 0 };
   node.forEach((child) => {
-    if (child.isText) {
-      const bucket = readAloudBucket(child, node);
-      if (bucket) counts[bucket] += countWords(child.text ?? '');
-    } else {
+    if (!child.isText) {
       const c = countSubtree(child);
       counts.body += c.body;
       counts.other += c.other;

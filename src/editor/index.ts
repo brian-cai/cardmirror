@@ -11734,6 +11734,13 @@ async function runStartupReopenThenRecovery(): Promise<void> {
       if (onDisk) attached.push(entry);
     }
     if (attached.length > 0) {
+      // A crash draft reopened on its own is still a recovered draft: it
+      // carries the same mark the recovery sidebar gives it, so autosave
+      // waits for a first manual save, which checks the file on disk
+      // hasn't moved on since the crash.
+      for (const entry of attached) {
+        entry.recoveredFromSavedAt ??= journalStalenessBaseline(entry);
+      }
       await autoRecoverAll(attached);
       for (const entry of attached) handled.add(entry.uid);
     }

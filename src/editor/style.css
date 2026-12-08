@@ -18172,6 +18172,7 @@ body:has(.pmd-team-join-requests-card:not([hidden])) .pmd-relay-down {
   line-height: 1;
   cursor: pointer;
   padding: 0 0.25rem;
+}
 /* Recipients editor: Add / Export / Import in one row. */
 .pmd-pairing-actions {
   display: flex;
@@ -18320,6 +18321,14 @@ body:has(.pmd-team-join-requests-card:not([hidden])) .pmd-relay-down {
 /* ── Send Custom dialog (send-custom-ui.ts) ────────────────────────── */
 .pmd-send-custom-dialog {
   width: min(30rem, calc(100vw - 2rem));
+}
+/* A short window: the whole dialog scrolls, and no part of it is
+   squashed to nothing (found by the layout check). */
+.pmd-route-dialog.pmd-send-custom-dialog {
+  overflow-y: auto;
+}
+.pmd-route-dialog.pmd-send-custom-dialog > * {
+  flex-shrink: 0;
 }
 .pmd-send-custom-label {
   margin: 0.7rem 0 0.25rem;

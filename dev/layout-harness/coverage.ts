@@ -13,6 +13,7 @@ export const COVERED: Record<string, string[]> = {
   'pmd-settings-dialog': ['settings-general', 'settings-shortcuts', 'settings-pairing'],
   'pmd-list-pick-dialog': ['send-to-many'],
   'pmd-add-relay-dialog': ['add-relay'],
+  'pmd-send-custom-dialog': ['send-custom-many'],
 };
 
 /** Not covered yet, each with why. Fixed-size dialogs whose content doesn't
@@ -25,6 +26,7 @@ export const PENDING: Record<string, string> = {
   'pmd-clean-overwrite-dialog': 'fixed text, opened mid clean-styles flow',
   'pmd-clean-prot-dialog': 'opened mid clean-styles flow',
   'pmd-clod-dialog': 'AI configurator; needs an AI provider set up',
+  'pmd-inbox-dialog': 'grows with received items: next to add (needs the inbox store seeded)',
   'pmd-learn-create-dialog': 'needs a selection in a live document',
   'pmd-morph-dialog': 'needs a live document',
   'pmd-plugin-browse-dialog': 'lists plugins from GitHub (network)',

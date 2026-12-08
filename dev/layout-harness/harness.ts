@@ -17,6 +17,8 @@ import { closeSettings, openSettings } from '../../src/editor/settings-ui.js';
 import { visibleCategoryTabs } from '../../src/editor/settings-categories.js';
 import { pickRecipient } from '../../src/editor/pairing/send-to-recipient.js';
 import { openAddRelayDialog } from '../../src/editor/collab/relay-add-ui.js';
+import { promptSendCustom } from '../../src/editor/pairing/send-custom-ui.js';
+import { settings } from '../../src/editor/settings.js';
 
 const DAY = 86_400_000;
 const NOW = Date.UTC(2026, 10, 12, 18);
@@ -113,6 +115,15 @@ export const SCENARIOS: Record<string, () => void> = {
       })),
     ),
   'add-relay': () => void openAddRelayDialog(),
+  'send-custom-many': () => {
+    settings.set(
+      'pairingPartners',
+      Array.from({ length: 80 }, (_, i) => ({ code: `cmk1.${String(i).padStart(43, 'a')}`, name: `${PEOPLE[i % PEOPLE.length]} ${i} — ${LONG_NAME}` })),
+    );
+    void promptSendCustom(
+      Array.from({ length: 12 }, (_, i) => ({ type: 'card', label: `${LONG_NAME} card ${i}`, subject: i ? undefined : LONG_NAME, sliceJson: null })),
+    );
+  },
   'text-prompt': () =>
     void promptForText({ message: `Rename “${LONG_NAME}”`, detail: LONG_TEXT.slice(0, 400), initial: `${LONG_NAME}.docx` }),
 };
