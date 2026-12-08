@@ -7,6 +7,7 @@ import 'fake-indexeddb/auto';
 import { describe, it, expect, afterEach } from 'vitest';
 import {
   buildRejoinCandidates,
+  groupPastByStarter,
   mergePastSessions,
   pickSessionToJoin,
   starterKey,
@@ -229,6 +230,21 @@ describe('past sessions: this machine and the team (2026-12-07)', () => {
     expect(mergePastSessions([local('x', 1)], null).map((r) => r.roomId)).toEqual(['x']);
   });
 
+  it('groups by starter: mine first, then by most recent, unknown last; one starter is not grouped', () => {
+    const rows = mergePastSessions(
+      [local('u', 8_000)],
+      [teamRow('a', 9_000, 'Sam'), teamRow('b', 5_000, 'brian'), teamRow('c', 3_000, 'Sam'), teamRow('d', 7_000, 'Ana')],
+    );
+    const groups = groupPastByStarter(rows, 'Brian');
+    expect(groups.map((g) => [g.label, g.rows.map((r) => r.roomId)])).toEqual([
+      ['Started by you', ['b']],
+      ['Started by Sam', ['a', 'c']],
+      ['Started by Ana', ['d']],
+      ['Started by someone else', ['u']],
+    ]);
+    expect(groupPastByStarter([rows[0]!], 'Brian')).toHaveLength(1);
+  });
+
   it('starter keys: me by name or "you", unknowns empty, case-insensitive', () => {
     expect(starterKey('you', 'Brian')).toBe(STARTER_ME);
     expect(starterKey(' brian ', 'Brian')).toBe(STARTER_ME);
@@ -253,8 +269,12 @@ describe('past sessions: this machine and the team (2026-12-07)', () => {
       [...document.querySelectorAll<HTMLElement>('.pmd-rejoin-past .pmd-rejoin-row')]
         .filter((r) => !r.hidden)
         .map((r) => r.querySelector('.pmd-rejoin-card-name')!.textContent);
-    expect(names()).toEqual(['Local l1', 'Team t1', 'Team t2']);
-    const t1 = document.querySelectorAll<HTMLElement>('.pmd-rejoin-past .pmd-rejoin-row')[1]!;
+    // Grouped by who started them: mine first, then the most recent.
+    expect(names()).toEqual(['Team t2', 'Local l1', 'Team t1']);
+    expect(
+      [...document.querySelectorAll<HTMLElement>('.pmd-rejoin-past .pmd-rejoin-group-heading')].map((h) => h.textContent),
+    ).toEqual(['Started by you (1)', 'Started by Ana (1)', 'Started by Sam (1)']);
+    const t1 = document.querySelectorAll<HTMLElement>('.pmd-rejoin-past .pmd-rejoin-row')[2]!;
     expect(t1.textContent).toContain('Started by Sam');
     expect(t1.textContent).toContain('With Sam and Ana');
     expect(t1.textContent).toContain('No copy here');
@@ -271,6 +291,9 @@ describe('past sessions: this machine and the team (2026-12-07)', () => {
     sel.value = 'sam';
     sel.dispatchEvent(new Event('change'));
     expect(names()).toEqual(['Team t1']);
+    expect(
+      [...document.querySelectorAll<HTMLElement>('.pmd-rejoin-past .pmd-rejoin-group')].filter((g) => !g.hidden).length,
+    ).toBe(1);
     sel.value = STARTER_ME;
     sel.dispatchEvent(new Event('change'));
     expect(names()).toEqual(['Team t2']);

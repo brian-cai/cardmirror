@@ -9585,6 +9585,7 @@ function ensureDiskBadge(): void {
   getElectronHost()?.onDiskChanged(({ path }) => noteDiskChanged(path));
   getElectronHost()?.onReopenRequested?.(({ path, changed, fromSelf }) => void onReopenRequested(path, changed, fromSelf));
   installWindowSleepClient();
+  installSessionHistoryRetention();
   installDocCacheClient();
   subscribeTimer(() => refreshDiskBadge());
 }
@@ -9609,6 +9610,23 @@ function installDocCacheClient(): void {
  *  requests with a snapshot to wake from — or null when this window has
  *  to stay awake — and keep main's idle threshold in step with the
  *  setting. Single-document windows only (the three-pane shell is gone). */
+/** Settings → Collaboration → Keep past sessions for 6 months: main
+ *  prunes session-history files, so it is told the choice (and keeps it
+ *  on disk, since it prunes at launch before any window has loaded). */
+function installSessionHistoryRetention(): void {
+  const electron = getElectronHost();
+  if (!electron?.setSessionHistoryDays) return;
+  const days = (): number => (settings.get('pastSessionsKeepLonger') ? 180 : 30);
+  let last = days();
+  void electron.setSessionHistoryDays(last);
+  settings.subscribe(() => {
+    const d = days();
+    if (d === last) return;
+    last = d;
+    void electron.setSessionHistoryDays?.(d);
+  });
+}
+
 function installWindowSleepClient(): void {
   const electron = getElectronHost();
   if (!electron?.onSleepRequest || !electron.sleepReady) return;

@@ -150,7 +150,7 @@ export const IMPORTABLE_SETTING_KEYS: ReadonlySet<string> = new Set<string>([
   'liveContainerReadTime', 'liveRemainingReadTime', 'wordCountOrder', 'wordCountOrderReadMode',
   // Windows and workspace
   'lastWorkspaceEnabled', 'reopenOnLaunch', 'openMultipleFiles', 'arrangeSpeechSide',
-  'arrangeSpeechPct', 'windowSleepMinutes', 'docOpenCache', 'multiDocWorkspace', 'mobileLayout',
+  'arrangeSpeechPct', 'windowSleepMinutes', 'docOpenCache', 'pastSessionsKeepLonger', 'multiDocWorkspace', 'mobileLayout',
   'multiDocLayoutMode', 'openReplacesUntitled', 'showHideSlotButton',
   // File search (folders pass the exists-check)
   'fileSearchRoots', 'fileSearchExclusions', 'fileSearchHighestFolders',
@@ -1292,6 +1292,9 @@ export interface Settings {
   /** Window sleep: minutes a window can go unused before it rests (frees
    *  its memory, keeps a picture of itself, reloads when clicked). 0 = never. */
   windowSleepMinutes: number;
+  /** Keep co-editing session history files (Join → Past sessions) for
+   *  six months instead of 30 days. Desktop; off by default. */
+  pastSessionsKeepLonger: boolean;
   /** Open cache: keep each opened Word file's converted document (keyed by
    *  the file's bytes) and re-convert the most-opened files in the
    *  background when they change. On by default; off deletes the cache. */
@@ -2231,6 +2234,7 @@ const DEFAULTS: Settings = {
   arrangeSpeechSide: 'right',
   arrangeSpeechPct: 50,
   windowSleepMinutes: 15,
+  pastSessionsKeepLonger: false,
   docOpenCache: true,
   newSpeechDocInSpeechSlot: false,
   autoMarkSpeechSlotDoc: false,
@@ -4851,6 +4855,16 @@ const ALL_SETTING_METADATA: SettingMeta[] = [
     aliases: ['account', 'auth', 'authorize', 'debate decoded', 'connect code', 'membership'],
   },
   {
+    key: 'pastSessionsKeepLonger',
+    label: 'Keep past sessions for 6 months',
+    description:
+      'This computer keeps a copy of every co-editing session you were in, for Join session \u2192 Past sessions and Open a copy. Off: for 30 days. On: for 6 months, which takes more disk space (at most 500 MB in all; the oldest go first).',
+    kind: 'toggle',
+    category: 'pairing',
+    electronOnly: true,
+    aliases: ['session history', 'past sessions', 'retention', 'old sessions'],
+  },
+  {
     key: 'pluginsEnabled',
     label: 'Enable plugins',
     description:
@@ -5758,6 +5772,7 @@ function sanitize(s: Settings): Settings {
         ? Math.min(1440, Math.max(0, Math.round(s.windowSleepMinutes)))
         : 15,
     docOpenCache: s.docOpenCache !== false,
+    pastSessionsKeepLonger: s.pastSessionsKeepLonger === true,
     newSpeechDocInSpeechSlot: s.newSpeechDocInSpeechSlot === true,
     autoMarkSpeechSlotDoc: s.autoMarkSpeechSlotDoc === true,
     displaySizes: sanitizeDisplaySizes(s.displaySizes),

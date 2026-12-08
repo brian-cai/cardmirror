@@ -2249,7 +2249,19 @@ ipcMain.handle('host:delete-journal', async (_event, uid: string) => {
 // pruning on startup and hourly.
 
 const HISTORY_EXTENSION = '.cmir-history';
-const HISTORY_MAX_AGE_MS = 30 * 24 * 60 * 60 * 1000;
+/** Days a session-history file is kept: 30, or 180 with the renderer's
+ *  "Keep past sessions for 6 months" (persisted, since pruning runs at
+ *  launch before any window has said). */
+let historyKeepDays = 30;
+const historyKeepFile = (): string => path.join(app.getPath('userData'), 'session-history-keep.json');
+async function loadHistoryKeepDays(): Promise<void> {
+  try {
+    const raw = JSON.parse(await fs.readFile(historyKeepFile(), 'utf8')) as { days?: unknown };
+    if (raw.days === 180) historyKeepDays = 180;
+  } catch {
+    /* none yet: 30 days */
+  }
+}
 const HISTORY_MAX_TOTAL_BYTES = 500 * 1024 * 1024;
 
 /** Write-side IPC shape: raw snapshot bytes. Encoding happens HERE —
@@ -2441,7 +2453,7 @@ ipcMain.handle('host:pick-history-file', async (event) => {
   return result.canceled || result.filePaths.length === 0 ? null : result.filePaths[0]!;
 });
 
-/** Age + total-size pruning. Age first (30 days), then oldest-first
+/** Age + total-size pruning. Age first (30 or 180 days), then oldest-first
  *  until under the total cap — the cap is a runaway guard (a history
  *  file is ~2x its document's text; only heavy reorganizing sessions
  *  get big, ~125 KiB of permanent oplog per long card move). */
@@ -2466,7 +2478,7 @@ async function pruneHistoryFiles(): Promise<void> {
   const now = Date.now();
   const kept: typeof files = [];
   for (const f of files) {
-    if (now - f.mtimeMs > HISTORY_MAX_AGE_MS) {
+    if (now - f.mtimeMs > historyKeepDays * 24 * 60 * 60 * 1000) {
       await fs.unlink(f.path).catch(() => {});
     } else {
       kept.push(f);
@@ -2496,7 +2508,7 @@ void app.whenReady().then(() => {
     );
   }
 
-  void pruneHistoryFiles();
+  void loadHistoryKeepDays().then(() => pruneHistoryFiles());
   const timer = setInterval(() => void pruneHistoryFiles(), 60 * 60 * 1000);
   timer.unref?.();
 });
@@ -2620,6 +2632,14 @@ ipcMain.handle('host:is-first-window', async (event) => {
   // A window woken from sleep reloads the editor, but it's not the start
   // of the session (see wokeFromSleep).
   return win.id === firstWindowId && !wokeFromSleep.has(win.id);
+});
+
+// Session history retention: the renderer's setting, 30 or 180 days.
+ipcMain.handle('host:set-session-history-days', async (_event, days: unknown) => {
+  const d = days === 180 ? 180 : 30;
+  if (d === historyKeepDays) return;
+  historyKeepDays = d;
+  await fs.writeFile(historyKeepFile(), JSON.stringify({ days: d })).catch(() => {});
 });
 
 // Window sleep: the renderer's setting (minutes idle before sleeping; 0 = off).

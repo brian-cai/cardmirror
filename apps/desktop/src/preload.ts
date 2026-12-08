@@ -652,6 +652,7 @@ interface PairingInboxItemIpc {
   sleepWoke: () => ipcRenderer.invoke('host:sleep-woke') as Promise<void>,
   /** Window sleep: minutes idle before sleeping (0 = off). */
   setWindowSleepMinutes: (minutes: number) => ipcRenderer.invoke('host:set-window-sleep-minutes', minutes) as Promise<void>,
+  setSessionHistoryDays: (days: number) => ipcRenderer.invoke('host:set-session-history-days', days) as Promise<void>,
   setDocCacheEnabled: (on: boolean) => ipcRenderer.invoke('host:set-doc-cache-enabled', on) as Promise<void>,
   docCacheGet: (hash: string) => ipcRenderer.invoke('host:doc-cache-get', hash) as Promise<Uint8Array | null>,
   docCachePut: (hash: string, json: Uint8Array) => ipcRenderer.invoke('host:doc-cache-put', hash, json) as Promise<void>,

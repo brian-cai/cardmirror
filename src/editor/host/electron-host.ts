@@ -513,6 +513,7 @@ interface ElectronAPI {
   sleepReady?(requestId: number, payload: unknown): Promise<boolean>;
   sleepWoke?(): Promise<void>;
   setWindowSleepMinutes?(minutes: number): Promise<void>;
+  setSessionHistoryDays?(days: number): Promise<void>;
   /** Word open cache (apps/desktop/src/doc-cache.ts). */
   setDocCacheEnabled?(on: boolean): Promise<void>;
   docCacheGet?(hash: string): Promise<Uint8Array | null>;
@@ -1550,6 +1551,12 @@ export class ElectronHost implements Host {
   setWindowSleepMinutes(minutes: number): Promise<void> {
     const fn = api().setWindowSleepMinutes;
     return typeof fn === 'function' ? fn(minutes) : Promise.resolve();
+  }
+
+  /** How long main keeps session-history files (30 or 180 days). */
+  setSessionHistoryDays(days: number): Promise<void> {
+    const fn = api().setSessionHistoryDays;
+    return typeof fn === 'function' ? fn(days) : Promise.resolve();
   }
 
   setDocCacheEnabled(on: boolean): Promise<void> {

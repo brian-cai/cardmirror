@@ -141,6 +141,38 @@ export function mergePastSessions(
   return out.sort((a, b) => b.at - a.at);
 }
 
+/** Who started a past session, as its row says it. */
+export function pastStarter(p: PastRow): string | undefined {
+  return p.local?.startedBy ?? p.team?.startedBy ?? (p.local && p.role === 'host' ? 'you' : undefined);
+}
+
+export interface PastGroup {
+  /** starterKey: '' unknown, STARTER_ME for this user. */
+  key: string;
+  label: string;
+  rows: PastRow[];
+}
+
+/** Past sessions grouped by who started them: your own first, then each
+ *  person's, the most recently active first; sessions with no known
+ *  starter last. Rows keep their order (newest first) inside a group. */
+export function groupPastByStarter(rows: readonly PastRow[], myName: string): PastGroup[] {
+  const groups = new Map<string, PastGroup>();
+  for (const r of rows) {
+    const name = pastStarter(r);
+    const key = starterKey(name, myName);
+    let g = groups.get(key);
+    if (!g) {
+      const label = key === STARTER_ME ? 'Started by you' : key ? `Started by ${name!.trim()}` : 'Started by someone else';
+      g = { key, label, rows: [] };
+      groups.set(key, g);
+    }
+    g.rows.push(r);
+  }
+  const rank = (g: PastGroup): number => (g.key === STARTER_ME ? 0 : g.key ? 1 : 2);
+  return [...groups.values()].sort((a, b) => rank(a) - rank(b) || b.rows[0]!.at - a.rows[0]!.at);
+}
+
 /** Who started a row, for the filter: '' unknown, ME for this user. */
 export const STARTER_ME = '\u0000me';
 export function starterKey(name: string | undefined, myName: string): string {
@@ -435,6 +467,9 @@ export function pickSessionToJoin(
         el.hidden =
           (q !== '' && !(el.dataset['search'] ?? '').includes(q)) || (who !== '' && el.dataset['starter'] !== who);
       }
+      for (const g of dialog.querySelectorAll<HTMLElement>('.pmd-rejoin-group')) {
+        g.hidden = [...g.querySelectorAll<HTMLElement>('.pmd-rejoin-row')].every((r) => r.hidden);
+      }
       for (const sec of dialog.querySelectorAll<HTMLElement>('.pmd-rejoin-section')) {
         const rows = sec.querySelectorAll<HTMLElement>('.pmd-rejoin-row');
         sec.classList.toggle('pmd-rejoin-section-filtered', rows.length > 0 && [...rows].every((r) => r.hidden));
@@ -654,7 +689,23 @@ export function pickSessionToJoin(
         pastList.innerHTML = '';
         pastSection.hidden = rows.length === 0;
         pastHeading.textContent = rows.length > 5 ? `Past sessions (${rows.length})` : 'Past sessions';
-        for (const p of rows) {
+        // Grouped by who started them once more than one person has.
+        const groups = groupPastByStarter(rows, myName);
+        const grouped = groups.length > 1;
+        for (const group of groups) {
+          let into: HTMLElement = pastList;
+          if (grouped) {
+            into = document.createElement('div');
+            into.className = 'pmd-rejoin-group';
+            into.setAttribute('role', 'group');
+            into.setAttribute('aria-label', group.label);
+            const gh = document.createElement('div');
+            gh.className = 'pmd-rejoin-group-heading';
+            gh.textContent = `${group.label} (${group.rows.length})`;
+            into.appendChild(gh);
+            pastList.appendChild(into);
+          }
+          for (const p of group.rows) {
           const wrap = document.createElement('div');
           wrap.className = 'pmd-home-session pmd-rejoin-row';
           wrap.setAttribute('role', 'listitem');
@@ -695,7 +746,8 @@ export function pickSessionToJoin(
             } for the file.`;
             wrap.appendChild(note);
           }
-          pastList.appendChild(wrap);
+          into.appendChild(wrap);
+          }
         }
       };
       renderPast(mergePastSessions(past, null));

@@ -12907,6 +12907,16 @@ body.pmd-multi-nav-empty.pmd-multi-doc #status-bar {
 .pmd-rejoin-list {
   max-height: min(45vh, 320px);
 }
+/* Past sessions grouped by who started them. */
+.pmd-rejoin-group + .pmd-rejoin-group {
+  margin-top: 0.5rem;
+}
+.pmd-rejoin-group-heading {
+  font-size: 0.78rem;
+  font-weight: 600;
+  color: var(--pmd-c-text-muted);
+  margin: 0.15rem 0 0.2rem;
+}
 /* In the dialog the title takes the room the home screen gives a file
    path: the time is short, so it sizes to itself. */
 .pmd-rejoin-list .pmd-home-recent-name {
