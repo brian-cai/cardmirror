@@ -181,6 +181,10 @@ import {
   sanitizeHistoryInfo,
   type HistoryEnvelopeIpc,
   type HistoryHeader,
+  headerWithUpdates,
+  HISTORY_UPDATES_SUFFIX,
+  mergeHistoryUpdates,
+  parseHistoryUpdates,
 } from './session-history-file.js';
 import * as path from 'node:path';
 import { execFile } from 'node:child_process';
@@ -2289,6 +2293,61 @@ function historyPathFor(roomId: string): string {
 // path otherwise race into a valid-JSON-then-garbage file.
 const historyWriteTails = new Map<string, Promise<void>>();
 
+/** Run `job` after the room's earlier history writes (full or appended). */
+function chainHistoryWrite(roomId: string, job: () => Promise<void>): Promise<void> {
+  const previous = historyWriteTails.get(roomId) ?? Promise.resolve();
+  const next = previous.catch(() => {}).then(job);
+  historyWriteTails.set(roomId, next);
+  void next.finally(() => {
+    if (historyWriteTails.get(roomId) === next) historyWriteTails.delete(roomId);
+  });
+  return next;
+}
+
+/** The appended changes next to a history file ([] when none). */
+async function readHistoryUpdates(fullPath: string): Promise<{ lines: ReturnType<typeof parseHistoryUpdates>; bytes: number }> {
+  try {
+    const text = await fs.readFile(`${fullPath}${HISTORY_UPDATES_SUFFIX}`, 'utf8');
+    return { lines: parseHistoryUpdates(text), bytes: Buffer.byteLength(text) };
+  } catch {
+    return { lines: [], bytes: 0 };
+  }
+}
+
+interface HistoryAppendIpc {
+  v: 1;
+  roomId: string;
+  docTitle: string;
+  updatedAt: number;
+  changeTimes: { peer: string; counter: number; at: number }[];
+  info?: unknown;
+  update: unknown;
+}
+
+// The changes since the renderer's last write, appended (session-history-
+// file.ts, "Appended changes"). Refused when there is no full file to add
+// to: the renderer then writes one.
+ipcMain.handle('host:append-history', (_event, entry: HistoryAppendIpc) => {
+  if (!entry || entry.v !== 1 || typeof entry.roomId !== 'string' || !entry.roomId) {
+    throw new Error('host:append-history: a v1 entry with roomId is required.');
+  }
+  const update = bytesToBuffer(entry.update);
+  if (update.length === 0) throw new Error('host:append-history: update bytes are required.');
+  const info = sanitizeHistoryInfo(entry.info);
+  return chainHistoryWrite(entry.roomId, async () => {
+    const base = historyPathFor(entry.roomId);
+    await fs.access(base);
+    const line = JSON.stringify({
+      updatedAt: entry.updatedAt,
+      docTitle: entry.docTitle,
+      changeTimes: Array.isArray(entry.changeTimes) ? entry.changeTimes : [],
+      ...(info ? { info } : {}),
+      updateB64: update.toString('base64'),
+    });
+    await fs.appendFile(`${base}${HISTORY_UPDATES_SUFFIX}`, `${line}\n`);
+  });
+});
+
 ipcMain.handle('host:write-history', (_event, entry: HistoryWriteIpc) => {
   if (!entry || entry.v !== 1 || typeof entry.roomId !== 'string' || !entry.roomId) {
     throw new Error('host:write-history: a v1 envelope with roomId is required.');
@@ -2298,8 +2357,7 @@ ipcMain.handle('host:write-history', (_event, entry: HistoryWriteIpc) => {
     throw new Error('host:write-history: snapshot bytes are required.');
   }
   const info = sanitizeHistoryInfo(entry.info);
-  const previous = historyWriteTails.get(entry.roomId) ?? Promise.resolve();
-  const next = previous.catch(() => {}).then(async () => {
+  return chainHistoryWrite(entry.roomId, async () => {
     await ensureJournalsDir();
     const envelope: HistoryEnvelopeIpc = {
       v: 1,
@@ -2316,14 +2374,9 @@ ipcMain.handle('host:write-history', (_event, entry: HistoryWriteIpc) => {
     const tmpPath = `${finalPath}.tmp`;
     await fs.writeFile(tmpPath, JSON.stringify(envelope));
     await fs.rename(tmpPath, finalPath);
+    // The full snapshot holds every appended change: start the list again.
+    await fs.unlink(`${finalPath}${HISTORY_UPDATES_SUFFIX}`).catch(() => {});
   });
-  historyWriteTails.set(entry.roomId, next);
-  void next.finally(() => {
-    if (historyWriteTails.get(entry.roomId) === next) {
-      historyWriteTails.delete(entry.roomId);
-    }
-  });
-  return next;
 });
 
 // ─── Version-history snapshots (userData/history/{docId}/) ─────────
@@ -2393,7 +2446,10 @@ ipcMain.handle('host:list-history', async () => {
     try {
       // Header only: the snapshot (most of the file) isn't needed to list it.
       const header = await readHistoryHeader(fullPath);
-      if (header) rows.push(header);
+      if (header) {
+        const upd = await readHistoryUpdates(fullPath);
+        rows.push(upd.lines.length || upd.bytes ? headerWithUpdates(header, upd.lines, upd.bytes) : header);
+      }
     } catch (err) {
       console.warn(`Skipping unreadable history file ${name}:`, err);
     }
@@ -2422,7 +2478,10 @@ ipcMain.handle(
           : null;
     if (!fullPath) throw new Error('host:read-history: roomId or path is required.');
     try {
-      return parseHistoryEnvelope(await fs.readFile(fullPath, 'utf8'));
+      const env = parseHistoryEnvelope(await fs.readFile(fullPath, 'utf8'));
+      if (!env) return null;
+      const upd = await readHistoryUpdates(fullPath);
+      return mergeHistoryUpdates(env, upd.lines);
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code === 'ENOENT') return null;
       throw err;
@@ -2432,6 +2491,7 @@ ipcMain.handle(
 
 ipcMain.handle('host:delete-history', async (_event, roomId: string) => {
   if (typeof roomId !== 'string' || !roomId) return;
+  await fs.unlink(`${historyPathFor(roomId)}${HISTORY_UPDATES_SUFFIX}`).catch(() => {});
   try {
     await fs.unlink(historyPathFor(roomId));
   } catch (err) {
@@ -2470,7 +2530,13 @@ async function pruneHistoryFiles(): Promise<void> {
     const fullPath = path.join(journalsDir(), name);
     try {
       const st = await fs.stat(fullPath);
-      files.push({ path: fullPath, mtimeMs: st.mtimeMs, size: st.size });
+      // Its appended changes count with it (size, and when last written).
+      const upd = await fs.stat(`${fullPath}${HISTORY_UPDATES_SUFFIX}`).catch(() => null);
+      files.push({
+        path: fullPath,
+        mtimeMs: Math.max(st.mtimeMs, upd?.mtimeMs ?? 0),
+        size: st.size + (upd?.size ?? 0),
+      });
     } catch {
       /* raced a delete — skip */
     }
@@ -2480,6 +2546,7 @@ async function pruneHistoryFiles(): Promise<void> {
   for (const f of files) {
     if (now - f.mtimeMs > historyKeepDays * 24 * 60 * 60 * 1000) {
       await fs.unlink(f.path).catch(() => {});
+      await fs.unlink(`${f.path}${HISTORY_UPDATES_SUFFIX}`).catch(() => {});
     } else {
       kept.push(f);
     }
@@ -2489,6 +2556,7 @@ async function pruneHistoryFiles(): Promise<void> {
   for (const f of kept) {
     if (total <= HISTORY_MAX_TOTAL_BYTES) break;
     await fs.unlink(f.path).catch(() => {});
+    await fs.unlink(`${f.path}${HISTORY_UPDATES_SUFFIX}`).catch(() => {});
     total -= f.size;
   }
 }

@@ -15,7 +15,8 @@ import { LoroDoc } from 'loro-crdt';
 import type { Node as PMNode } from 'prosemirror-model';
 import { schema, newHeadingId } from '../../src/schema/index.js';
 import type { CollabSession } from '../../src/editor/collab/collab-session.js';
-import type { HistoryEnvelope, HistoryEnvelopeWrite } from '../../src/editor/host/types.js';
+import type { HistoryAppendWrite, HistoryEnvelope, HistoryEnvelopeWrite } from '../../src/editor/host/types.js';
+import { mergeHistoryUpdates, type HistoryAppendLine } from '../../apps/desktop/src/session-history-file.js';
 import {
   attachSessionHistory,
   collapseSeedPrefix,
@@ -23,7 +24,9 @@ import {
   deriveVersionRows,
   groupVersionRows,
   historyHandleFor,
+  latestVersion,
   materializeVersion,
+  snapshotFromEnvelope,
   type HistoryHostLike,
   type VersionRow,
 } from '../../src/editor/collab/collab-history.js';
@@ -308,6 +311,94 @@ describe('the writer', () => {
       },
     };
   }
+
+  /** A host that appends like main does (session-history-file.ts), and
+   *  reads back the merged envelope. */
+  function appendingHost(): {
+    host: HistoryHostLike;
+    full: HistoryEnvelopeWrite[];
+    appends: HistoryAppendWrite[];
+    failNextAppend: () => void;
+    read: () => HistoryEnvelope | null;
+  } {
+    const full: HistoryEnvelopeWrite[] = [];
+    const appends: HistoryAppendWrite[] = [];
+    let lines: HistoryAppendLine[] = [];
+    let fail = false;
+    const read = (): HistoryEnvelope | null => {
+      const last = full[full.length - 1];
+      if (!last) return null;
+      const { snapshot, ...rest } = last;
+      return mergeHistoryUpdates({ ...rest, snapshotB64: Buffer.from(snapshot).toString('base64') }, lines);
+    };
+    return {
+      full,
+      appends,
+      failNextAppend: () => void (fail = true),
+      read,
+      host: {
+        writeHistory: (e) => {
+          full.push({ ...e, changeTimes: [...e.changeTimes] });
+          lines = [];
+          return Promise.resolve();
+        },
+        appendHistory: (e) => {
+          if (fail) {
+            fail = false;
+            return Promise.reject(new Error('gone'));
+          }
+          appends.push(e);
+          lines.push({
+            updatedAt: e.updatedAt,
+            docTitle: e.docTitle,
+            changeTimes: e.changeTimes,
+            updateB64: Buffer.from(e.update).toString('base64'),
+          });
+          return Promise.resolve();
+        },
+        readHistory: () => Promise.resolve(read()),
+      },
+    };
+  }
+
+  it('after the first full write, writes only the changes since; reading merges them back', async () => {
+    const { session, peer, edit } = await fakeSession();
+    const h = appendingHost();
+    const handle = attachSessionHistory(session, () => 'Big Doc', h.host);
+    await handle.flush();
+    expect(h.full.length).toBe(1);
+    edit();
+    await settle();
+    await handle.flush();
+    edit();
+    await settle();
+    await handle.flush();
+    expect(h.full.length).toBe(1);
+    expect(h.appends.length).toBe(2);
+    // Small: the changes, not the document.
+    expect(h.appends[1]!.update.byteLength).toBeLessThan(h.full[0]!.snapshot.byteLength / 4);
+    const env = h.read()!;
+    expect(env.updatesB64).toHaveLength(2);
+    const merged = snapshotFromEnvelope(env);
+    expect(latestVersion(merged).eq(peer.view.state.doc)).toBe(true);
+    // Every change has its observation time once.
+    const keys = env.changeTimes.map((t) => `${t.peer}:${t.counter}`);
+    expect(new Set(keys).size).toBe(keys.length);
+    expect(env.changeTimes.length).toBeGreaterThanOrEqual(3);
+
+    // A failed append: the next write is a whole snapshot again.
+    h.failNextAppend();
+    edit();
+    await settle();
+    await handle.flush();
+    edit();
+    await settle();
+    await handle.flush();
+    expect(h.full.length).toBe(2);
+    expect(latestVersion(snapshotFromEnvelope(h.read()!)).eq(peer.view.state.doc)).toBe(true);
+    handle.dispose();
+    peer.destroy();
+  });
 
   it('writes on first flush, skips idle rewrites, writes again on change', async () => {
     const { session, peer, edit } = await fakeSession();

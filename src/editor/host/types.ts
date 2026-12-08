@@ -197,12 +197,27 @@ export interface HistoryEnvelope {
   info?: HistoryInfo;
   /** Full Loro snapshot (state + complete oplog), base64. */
   snapshotB64: string;
+  /** Changes written after the snapshot (base64 Loro updates, in order):
+   *  import them after it. snapshotFromEnvelope does. */
+  updatesB64?: string[];
 }
 
 /** The WRITE-side shape sent over IPC: the snapshot rides as raw bytes
  *  and the MAIN process base64-encodes it into the stored envelope.
  *  Measured on a 20 MB snapshot: the renderer-side JS encoder cost
  *  463 ms per write; Buffer's native encoder costs 2 ms. */
+/** An appended write: the Loro changes since the writer's last write. */
+export interface HistoryAppendWrite {
+  v: 1;
+  roomId: string;
+  docTitle: string;
+  updatedAt: number;
+  /** Only the change times new since the last write. */
+  changeTimes: HistoryChangeTime[];
+  info?: HistoryInfo;
+  update: Uint8Array;
+}
+
 export interface HistoryEnvelopeWrite {
   v: 1;
   roomId: string;

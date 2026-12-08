@@ -162,3 +162,95 @@ function toHeader(env: HistoryEnvelopeIpc, sizeBytes: number): HistoryHeader {
     ...(env.info ? { info: env.info } : {}),
   };
 }
+
+// ─── Appended changes (`{file}-updates`) ─────────────────────────────
+// A full snapshot export freezes the renderer (0.3-0.8 s on a 20 MB
+// master), so after a session's first write the renderer sends only the
+// Loro changes since its last write, and main appends them here, one JSON
+// line each. The renderer writes a full snapshot again only when these
+// grow large; that write removes this file. Readers merge the two.
+
+export const HISTORY_UPDATES_SUFFIX = '-updates';
+
+export interface HistoryAppendLine {
+  updatedAt: number;
+  docTitle?: string;
+  changeTimes: { peer: string; counter: number; at: number }[];
+  info?: HistoryInfoIpc;
+  updateB64: string;
+}
+
+/** The well-formed lines of an updates file. A torn last line (a crash
+ *  mid-append) is skipped; the changes in it come again with the next
+ *  write, since the renderer's base moves only after a write lands. */
+export function parseHistoryUpdates(text: string): HistoryAppendLine[] {
+  const out: HistoryAppendLine[] = [];
+  for (const line of text.split('\n')) {
+    if (!line.trim()) continue;
+    try {
+      const p = JSON.parse(line) as Partial<HistoryAppendLine>;
+      if (typeof p.updatedAt !== 'number' || typeof p.updateB64 !== 'string' || !p.updateB64) continue;
+      const info = sanitizeHistoryInfo(p.info);
+      out.push({
+        updatedAt: p.updatedAt,
+        ...(typeof p.docTitle === 'string' && p.docTitle ? { docTitle: p.docTitle } : {}),
+        changeTimes: Array.isArray(p.changeTimes)
+          ? p.changeTimes.filter(
+              (t): t is { peer: string; counter: number; at: number } =>
+                typeof t?.peer === 'string' && typeof t?.counter === 'number' && typeof t?.at === 'number',
+            )
+          : [],
+        ...(info ? { info } : {}),
+        updateB64: p.updateB64,
+      });
+    } catch {
+      /* torn line */
+    }
+  }
+  return out;
+}
+
+/** The envelope with its appended changes: the latest title, info and
+ *  time, every change time once, and the change blobs for the renderer
+ *  to import after the snapshot. */
+export function mergeHistoryUpdates(
+  env: HistoryEnvelopeIpc,
+  lines: readonly HistoryAppendLine[],
+): HistoryEnvelopeIpc & { updatesB64?: string[] } {
+  if (!lines.length) return env;
+  const seen = new Set(env.changeTimes.map((t) => `${t.peer}:${t.counter}`));
+  const changeTimes = [...env.changeTimes];
+  let { docTitle, updatedAt, info } = env;
+  for (const l of lines) {
+    for (const t of l.changeTimes) {
+      const k = `${t.peer}:${t.counter}`;
+      if (!seen.has(k)) {
+        seen.add(k);
+        changeTimes.push(t);
+      }
+    }
+    if (l.docTitle) docTitle = l.docTitle;
+    if (l.info) info = l.info;
+    updatedAt = Math.max(updatedAt, l.updatedAt);
+  }
+  return {
+    ...env,
+    docTitle,
+    updatedAt,
+    changeTimes,
+    ...(info ? { info } : {}),
+    updatesB64: lines.map((l) => l.updateB64),
+  };
+}
+
+/** A listing row with its appended changes: their latest title, info and
+ *  time, and their size counted in. */
+export function headerWithUpdates(h: HistoryHeader, lines: readonly HistoryAppendLine[], updatesBytes: number): HistoryHeader {
+  let { docTitle, updatedAt, info } = h;
+  for (const l of lines) {
+    if (l.docTitle) docTitle = l.docTitle;
+    if (l.info) info = l.info;
+    updatedAt = Math.max(updatedAt, l.updatedAt);
+  }
+  return { ...h, docTitle, updatedAt, sizeBytes: h.sizeBytes + updatesBytes, ...(info ? { info } : {}) };
+}

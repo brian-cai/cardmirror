@@ -427,6 +427,7 @@ interface PairingInboxItemIpc {
    *  Envelopes are plain JSON (the snapshot rides as base64), so no
    *  byte-conversion shims are needed at this boundary. */
   writeHistory: (envelope: unknown) => ipcRenderer.invoke('host:write-history', envelope),
+  appendHistory: (entry: unknown) => ipcRenderer.invoke('host:append-history', entry),
   listHistory: () => ipcRenderer.invoke('host:list-history'),
   historySnapshot: (
     docId: string,

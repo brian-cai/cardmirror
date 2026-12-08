@@ -31,7 +31,14 @@ import { createNodeFromLoroObj } from 'loro-prosemirror';
 import type { Node as PMNode } from 'prosemirror-model';
 import { schema } from '../../schema/index.js';
 import { getElectronHost } from '../host/index.js';
-import type { HistoryChangeTime, HistoryEnvelope, HistoryEnvelopeWrite, HistoryInfo } from '../host/types.js';
+import type {
+  HistoryAppendWrite,
+  HistoryChangeTime,
+  HistoryEnvelope,
+  HistoryEnvelopeWrite,
+  HistoryInfo,
+} from '../host/types.js';
+import type { VersionVector } from 'loro-crdt';
 import { base64ToBytes } from './collab-crypto.js';
 import { configTextStyle, type CollabSession } from './collab-session.js';
 
@@ -45,6 +52,8 @@ import { configTextStyle, type CollabSession } from './collab-session.js';
 const HISTORY_PERSIST_MS = 20_000;
 const HISTORY_PERSIST_SLOW_MS = 60_000;
 const BIG_SNAPSHOT_BYTES = 4 * 1024 * 1024;
+/** Appended changes below this never force a full snapshot. */
+const APPEND_COMPACT_MIN_BYTES = 2 * 1024 * 1024;
 /** First write waits out the session-start critical path: hosting a
  *  big document already freezes the renderer seeding the CRDT, and the
  *  attach-time snapshot+write added ~1s on top of it. Nothing is lost
@@ -73,6 +82,9 @@ export function historyHandleFor(roomId: string): HistoryHandle | null {
 /** The slice of the host the writer needs — injectable for tests. */
 export interface HistoryHostLike {
   writeHistory(envelope: HistoryEnvelopeWrite): Promise<void>;
+  /** Append the changes since the last write (desktop). Without it every
+   *  write is a full snapshot. */
+  appendHistory?(entry: HistoryAppendWrite): Promise<void>;
   readHistory(target: { roomId?: string; path?: string }): Promise<HistoryEnvelope | null>;
 }
 
@@ -101,6 +113,13 @@ export function attachSessionHistory(
   let writtenVersion: Uint8Array | null = null;
   let seeded = false;
   let lastSnapshotBytes = 0;
+  /** Op-log version the file holds, once this writer has written a full
+   *  snapshot; later writes append only what came after it. */
+  let writtenOplog: VersionVector | null = null;
+  /** Bytes appended since the last full snapshot. */
+  let appendedBytes = 0;
+  /** changeTimes entries already in the file. */
+  let timesWritten = 0;
   let failures = 0;
   /** Everyone seen, by Loro peer — names survive their owner leaving. */
   const names = new Map<string, string>();
@@ -139,28 +158,57 @@ export function attachSessionHistory(
           changeTimes.push({ peer, counter, at: now });
         }
       }
-      const snapshot = session.exportSnapshot();
       const info = opts.describe ? sessionInfo(opts.describe(), names, seedOnce, priorInfo) : undefined;
       if (info) priorInfo = info;
-      const envelope: HistoryEnvelopeWrite = {
-        v: 1,
-        roomId: session.roomId,
-        docTitle: getDocTitle() || 'Untitled',
-        startedAt,
-        updatedAt: now,
-        changeTimes,
-        ...(info ? { info } : {}),
-        snapshot,
-      };
-      await host.writeHistory(envelope);
+      const docTitle = getDocTitle() || 'Untitled';
+      // Only the changes since the last write: a full snapshot export is
+      // a synchronous wasm call on this thread (0.3-0.8 s on a 20 MB
+      // master), an update since a version is about a millisecond. A full
+      // snapshot again once the appended changes reach half its size.
+      const append =
+        writtenOplog !== null &&
+        !!host.appendHistory &&
+        appendedBytes < Math.max(APPEND_COMPACT_MIN_BYTES, lastSnapshotBytes / 2);
+      const oplogNow = session.loroDoc.oplogVersion();
+      if (append) {
+        const update = session.loroDoc.export({ mode: 'update', from: writtenOplog! });
+        await host.appendHistory!({
+          v: 1,
+          roomId: session.roomId,
+          docTitle,
+          updatedAt: now,
+          changeTimes: changeTimes.slice(timesWritten),
+          ...(info ? { info } : {}),
+          update,
+        });
+        appendedBytes += update.byteLength;
+      } else {
+        const snapshot = session.exportSnapshot();
+        const envelope: HistoryEnvelopeWrite = {
+          v: 1,
+          roomId: session.roomId,
+          docTitle,
+          startedAt,
+          updatedAt: now,
+          changeTimes,
+          ...(info ? { info } : {}),
+          snapshot,
+        };
+        await host.writeHistory(envelope);
+        lastSnapshotBytes = snapshot.byteLength;
+        appendedBytes = 0;
+      }
+      writtenOplog = oplogNow;
+      timesWritten = changeTimes.length;
       writtenVersion = version;
-      lastSnapshotBytes = snapshot.byteLength;
       if (failures > 0) {
         failures = 0;
         opts.onFailure?.(0);
       }
     } catch {
       /* disk full/denied — history degrades, the session still works */
+      // Next time, a whole snapshot: an append may have lost its file.
+      writtenOplog = null;
       opts.onFailure?.(++failures);
     }
   };
@@ -176,7 +224,11 @@ export function attachSessionHistory(
     timer = setTimeout(() => {
       void write().finally(() => {
         if (!disposed && !stopping) {
-          schedule(lastSnapshotBytes > BIG_SNAPSHOT_BYTES ? HISTORY_PERSIST_SLOW_MS : HISTORY_PERSIST_MS);
+          // Appends cost next to nothing: the slow cadence is for hosts
+          // that can only write whole snapshots.
+          schedule(
+            lastSnapshotBytes > BIG_SNAPSHOT_BYTES && !host?.appendHistory ? HISTORY_PERSIST_SLOW_MS : HISTORY_PERSIST_MS,
+          );
         }
       });
     }, delay);
@@ -488,6 +540,13 @@ function materializeFrom(source: LoroDoc, frontier: VersionRow['frontier']): PMN
   return createNodeFromLoroObj(schema, ldoc.getMap('doc') as never, new Map()) as PMNode;
 }
 
+/** The envelope's full Loro snapshot, with any changes appended after it
+ *  merged in (a one-off cost when a history is opened). */
 export function snapshotFromEnvelope(envelope: HistoryEnvelope): Uint8Array {
-  return base64ToBytes(envelope.snapshotB64);
+  const base = base64ToBytes(envelope.snapshotB64);
+  if (!envelope.updatesB64?.length) return base;
+  const ldoc = new LoroDoc();
+  configTextStyle(ldoc);
+  ldoc.importBatch([base, ...envelope.updatesB64.map(base64ToBytes)]);
+  return ldoc.export({ mode: 'snapshot' });
 }

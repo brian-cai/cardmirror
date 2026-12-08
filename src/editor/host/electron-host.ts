@@ -18,6 +18,7 @@ import type {
   FileFilter,
   HistoryEnvelope,
   HistoryEnvelopeWrite,
+  HistoryAppendWrite,
   HistoryMeta,
   Host,
   JournalEntry,
@@ -322,6 +323,7 @@ interface ElectronAPI {
   readJournals(): Promise<JournalEntry[]>;
   deleteJournal(uid: string): Promise<void>;
   writeHistory(envelope: HistoryEnvelopeWrite): Promise<void>;
+  appendHistory(entry: HistoryAppendWrite): Promise<void>;
   listHistory(): Promise<HistoryMeta[]>;
   readHistory(target: { roomId?: string; path?: string }): Promise<HistoryEnvelope | null>;
   historySnapshot?(
@@ -1091,6 +1093,10 @@ export class ElectronHost implements Host {
    *  normalization is needed across the IPC boundary. */
   async writeHistory(envelope: HistoryEnvelopeWrite): Promise<void> {
     await api().writeHistory(envelope);
+  }
+
+  async appendHistory(entry: HistoryAppendWrite): Promise<void> {
+    await api().appendHistory(entry);
   }
 
   async listHistory(): Promise<HistoryMeta[]> {

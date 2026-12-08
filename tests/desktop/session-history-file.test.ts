@@ -10,6 +10,9 @@ import * as path from 'node:path';
 import {
   parseHistoryEnvelope,
   readHistoryHeader,
+  headerWithUpdates,
+  mergeHistoryUpdates,
+  parseHistoryUpdates,
 } from '../../apps/desktop/src/session-history-file.js';
 
 let dir: string;
@@ -96,5 +99,50 @@ describe('readHistoryHeader', () => {
       }),
     );
     expect((await readHistoryHeader(file))?.roomId).toBe('nested');
+  });
+});
+
+describe('appended changes (the -updates file)', () => {
+  const env = {
+    v: 1 as const,
+    roomId: 'r1',
+    docTitle: 'Old title',
+    startedAt: 1,
+    updatedAt: 10,
+    changeTimes: [{ peer: 'a', counter: 5, at: 10 }],
+    snapshotB64: 'AAAA',
+  };
+
+  it('skips a torn last line and junk', () => {
+    const text =
+      JSON.stringify({ updatedAt: 20, changeTimes: [{ peer: 'a', counter: 9, at: 20 }], updateB64: 'BBBB' }) +
+      '\n' +
+      JSON.stringify({ updatedAt: 30, updateB64: '' }) +
+      '\n{"updatedAt": 40, "updateB';
+    const lines = parseHistoryUpdates(text);
+    expect(lines.map((l) => l.updateB64)).toEqual(['BBBB']);
+  });
+
+  it('merges: latest title, info and time; each change time once; updates in order', () => {
+    const merged = mergeHistoryUpdates(env, [
+      { updatedAt: 20, docTitle: 'New title', changeTimes: [{ peer: 'a', counter: 5, at: 10 }, { peer: 'b', counter: 3, at: 20 }], updateB64: 'U1' },
+      { updatedAt: 30, changeTimes: [], info: { role: 'host' }, updateB64: 'U2' },
+    ]);
+    expect(merged.docTitle).toBe('New title');
+    expect(merged.updatedAt).toBe(30);
+    expect(merged.info).toEqual({ role: 'host' });
+    expect(merged.changeTimes.map((t) => `${t.peer}:${t.counter}`)).toEqual(['a:5', 'b:3']);
+    expect(merged.updatesB64).toEqual(['U1', 'U2']);
+    expect(mergeHistoryUpdates(env, [])).toBe(env);
+  });
+
+  it('the listing row takes their title and time, and counts their size', () => {
+    const h = { roomId: 'r1', docTitle: 'Old', startedAt: 1, updatedAt: 10, sizeBytes: 100 };
+    expect(headerWithUpdates(h, [{ updatedAt: 50, docTitle: 'New', changeTimes: [], updateB64: 'x' }], 40)).toEqual({
+      ...h,
+      docTitle: 'New',
+      updatedAt: 50,
+      sizeBytes: 140,
+    });
   });
 });
