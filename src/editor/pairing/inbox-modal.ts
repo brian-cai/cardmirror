@@ -844,11 +844,11 @@ export function openInboxModal(deps: InboxModalDeps, selectId?: string, showView
       senderBtn.type = 'button';
       senderBtn.className = 'pmd-inbox-sender';
       senderBtn.textContent = who;
-      senderBtn.title = 'Copy this sender’s pairing code';
+      senderBtn.title = 'Copy this sender’s send code';
       const code = item.senderCode;
       senderBtn.addEventListener('click', () => {
         void navigator.clipboard.writeText(code).then(
-          () => showToast(`Copied ${who}’s pairing code.`),
+          () => showToast(`Copied ${who}’s send code.`),
           () => showToast(CLIPBOARD_BUSY_MESSAGE),
         );
       });

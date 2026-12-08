@@ -87,7 +87,7 @@ export function promptSendCustom(
     if (contacts.length === 0 && !fixed) {
       const empty = document.createElement('div');
       empty.className = 'pmd-send-custom-empty';
-      empty.textContent = 'No contacts yet. Paste a pairing code below.';
+      empty.textContent = 'No contacts yet. Paste a send code below.';
       list.appendChild(empty);
     }
     for (const c of contacts) {
@@ -111,10 +111,10 @@ export function promptSendCustom(
     const codeInput = document.createElement('input');
     codeInput.type = 'text';
     codeInput.className = 'pmd-text-prompt-input pmd-send-custom-code';
-    codeInput.placeholder = 'Or paste a pairing code (cmk1.…) for a one-off send';
+    codeInput.placeholder = 'Or paste a send code (cmk1.…) for a one-off send';
     codeInput.spellcheck = false;
     codeInput.autocomplete = 'off';
-    codeInput.setAttribute('aria-label', 'Pairing code');
+    codeInput.setAttribute('aria-label', 'Send code');
     const codeNote = document.createElement('div');
     codeNote.className = 'pmd-send-custom-note';
     if (!fixed) dialog.append(codeInput, codeNote);
@@ -187,7 +187,7 @@ export function promptSendCustom(
     };
     const refresh = (): void => {
       const code = normalizePairingCode(codeInput.value);
-      codeNote.textContent = code && !looksLikePairingCode(code) ? 'That does not look like a pairing code.' : '';
+      codeNote.textContent = code && !looksLikePairingCode(code) ? 'That does not look like a send code.' : '';
       okBtn.disabled = current() === null;
     };
 
