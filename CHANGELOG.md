@@ -5,6 +5,52 @@ changes in each release, written for users of the editor. For
 in-depth rationale and implementation context behind each entry,
 see `DETAILED_CHANGELOG.md`.
 
+## 1.19.0 — 2026-12-08
+
+Brings in the original CardMirror's changes from 1.17.3 to 1.18.2. Left
+out on purpose: the nav pane text size setting (this build already has
+one), and New Window, which shows one document in several windows (this
+build keeps one window per document).
+
+### Added
+
+- **Inbox.** Receive → **Inbox** opens everything you've received in one
+  window: preview each item at full size, rename it, keep notes, tag and
+  archive, search and filter, act on several at once, make a quick card
+  from it, send it to your speech document, and block a sender.
+- **Subjects on card sends.** Add an optional subject to a send. Drop a
+  card on the pencil beside a recipient in the Send pill, or on **Send
+  custom**, which also lets you pick several recipients or paste a send
+  code.
+- **Quick cards from a file.** A quick card can follow a header in a
+  file and stay up to date with it; **Unlink** makes it a plain card
+  again. Manage Quick Cards opens in its own window, with an **Active
+  tags** button.
+- **Export and import contacts** (Settings → Collaboration, under
+  Recipients).
+- **Any font** in the body and interface font pickers, under Other.
+- **Underline colour override** for analytics, tags and cites.
+- **Move Window and Snap Window** commands; on a Mac, an offer to bind
+  them to Cmd + arrow keys.
+- A setting to turn off whole-word snapping when you drag to select.
+- The notes box has a resize grip.
+- The version number on the home screen.
+
+### Fixed
+
+- A word split by a formatting change (an underline ending mid-word, a
+  highlight changing colour) counts once in the word count.
+- Outline search matches dashes and ellipses the way Find does.
+- A cloud sync program touching a file without changing it no longer
+  shows "changed on disk".
+- Saving to Word bakes the unread red only into Send Doc, Read Doc and
+  Marked Doc copies (and PDFs), never into your own file.
+- A crash draft reopened at launch waits for your first manual save
+  before autosave writes it, as one opened from the recovery list does.
+- Undo after a plugin changed the document no longer loses its place.
+- The home Receive pop-up and recent-senders list stay on screen in a
+  narrow window.
+
 ## 1.18.4 — 2026-12-07
 
 ### Added
