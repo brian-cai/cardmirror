@@ -136,6 +136,20 @@ describe('appended changes (the -updates file)', () => {
     expect(mergeHistoryUpdates(env, [])).toBe(env);
   });
 
+  it('a main file rewritten after the lines (by the original CardMirror) keeps its own title', () => {
+    const newer = { ...env, docTitle: 'Renamed later', updatedAt: 100 };
+    const merged = mergeHistoryUpdates(newer, [
+      { updatedAt: 20, docTitle: 'Stale title', changeTimes: [], info: { role: 'participant' }, updateB64: 'U1' },
+    ]);
+    expect(merged.docTitle).toBe('Renamed later');
+    expect(merged.updatedAt).toBe(100);
+    expect(merged.info).toBeUndefined();
+    const h = { roomId: 'r1', docTitle: 'Renamed later', startedAt: 1, updatedAt: 100, sizeBytes: 100 };
+    expect(headerWithUpdates(h, [{ updatedAt: 20, docTitle: 'Stale', changeTimes: [], updateB64: 'x' }], 40).docTitle).toBe(
+      'Renamed later',
+    );
+  });
+
   it('the listing row takes their title and time, and counts their size', () => {
     const h = { roomId: 'r1', docTitle: 'Old', startedAt: 1, updatedAt: 10, sizeBytes: 100 };
     expect(headerWithUpdates(h, [{ updatedAt: 50, docTitle: 'New', changeTimes: [], updateB64: 'x' }], 40)).toEqual({

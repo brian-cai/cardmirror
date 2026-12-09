@@ -5,6 +5,19 @@ changes in each release, written for users of the editor. For
 in-depth rationale and implementation context behind each entry,
 see `DETAILED_CHANGELOG.md`.
 
+## 1.19.3 — 2026-12-09
+
+### Fixed
+
+- Closing a window during a co-editing session also leaves the
+  session's history as one whole file (1.19.2 did this only when you
+  ended or left the session), so the original CardMirror on the same
+  computer sees it as it was.
+- A session's name in Past sessions no longer goes back to an older
+  one after the original CardMirror saved that session.
+- **Not available** on Ask for a copy shows in every window and after
+  a restart, not only in the window you asked from.
+
 ## 1.19.2 — 2026-12-09
 
 ### Added

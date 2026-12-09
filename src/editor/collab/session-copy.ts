@@ -49,18 +49,52 @@ const LATER_KEY = 'cm-copy-request-later';
 
 // ── Asking ────────────────────────────────────────────────────────────
 
-/** Rooms asked about in this app run: how many people were asked, and
- *  who answered that they don't have it any more. */
-const asked = new Map<string, { targets: number; none: string[] }>();
+/** Rooms asked about: how many people were asked, and who answered that
+ *  they don't have it any more. Kept in localStorage (every window, and
+ *  across launches) for ASKED_KEEP_MS. */
+interface AskedState {
+  targets: number;
+  none: string[];
+  at: number;
+}
+const ASKED_KEY = 'cm-copy-asked';
+const ASKED_KEEP_MS = 30 * 24 * 60 * 60 * 1000;
+
+function askedMap(): Record<string, AskedState> {
+  try {
+    const raw = JSON.parse(localStorage.getItem(ASKED_KEY) ?? '{}') as unknown;
+    return raw && typeof raw === 'object' ? (raw as Record<string, AskedState>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function getAsked(roomId: string): AskedState | null {
+  const a = askedMap()[roomId];
+  return a && typeof a.targets === 'number' && Array.isArray(a.none) ? a : null;
+}
+
+function setAsked(roomId: string, state: AskedState): void {
+  const now = Date.now();
+  const m = Object.fromEntries(
+    Object.entries(askedMap()).filter(([, a]) => a && typeof a.at === 'number' && now - a.at < ASKED_KEEP_MS),
+  );
+  m[roomId] = state;
+  try {
+    localStorage.setItem(ASKED_KEY, JSON.stringify(m));
+  } catch {
+    /* storage off: the button just doesn't remember */
+  }
+}
 
 export function copyAlreadyAsked(roomId: string): boolean {
-  return asked.has(roomId);
+  return getAsked(roomId) !== null;
 }
 
 /** Everyone asked said they no longer have it: their names, else null. */
 export function copyUnavailableFrom(roomId: string): string[] | null {
-  const a = asked.get(roomId);
-  return a && a.none.length >= a.targets ? a.none : null;
+  const a = getAsked(roomId);
+  return a && a.none.length && a.none.length >= a.targets ? a.none : null;
 }
 
 export interface AskableRow {
@@ -117,7 +151,7 @@ export async function askForCopy(row: AskableRow): Promise<{ ok: boolean; messag
     { minReceiverVersion: SESSION_COPY_MIN_VERSION, subject: `Copy of “${row.name}”?` },
   );
   if (res.ok === 0) return { ok: false, message: 'Couldn’t send the request. Check your connection and try again.' };
-  asked.set(row.roomId, { targets: res.ok, none: [] });
+  setAsked(row.roomId, { targets: res.ok, none: [], at: Date.now() });
   const names = targets.map((t) => t.name);
   const named = names.length === 1 ? names[0]! : `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}`;
   return { ok: true, message: `Asked ${named}. The copy arrives in your Inbox when they send it.` };
@@ -183,14 +217,14 @@ async function takeUnavailableReplies(): Promise<void> {
     const p = parseCopyUnavailable(it);
     if (!p) continue;
     const who = senderLabel(it).name;
-    const a = asked.get(p.roomId);
-    if (a && !a.none.includes(who)) a.none.push(who);
+    const a = getAsked(p.roomId);
+    if (a && !a.none.includes(who)) setAsked(p.roomId, { ...a, none: [...a.none, who] });
     const r = byRoom.get(p.roomId) ?? { title: p.title, names: [] };
     if (!r.names.includes(who)) r.names.push(who);
     byRoom.set(p.roomId, r);
   }
   for (const [roomId, r] of byRoom) {
-    const a = asked.get(roomId);
+    const a = getAsked(roomId);
     const others = a ? a.targets - a.none.length : 0;
     const names = r.names.length === 1 ? r.names[0]! : `${r.names.slice(0, -1).join(', ')} and ${r.names[r.names.length - 1]}`;
     const verb = r.names.length === 1 ? 'doesn’t' : 'don’t';
@@ -290,12 +324,12 @@ async function answer(item: InboxItem, req: { roomId: string; title: string; end
 }
 
 export function __resetSessionCopyForTests(): void {
-  asked.clear();
   repliesTaken.clear();
   installed = false;
   showing = false;
   try {
     localStorage.removeItem(LATER_KEY);
+    localStorage.removeItem(ASKED_KEY);
   } catch {
     /* none */
   }

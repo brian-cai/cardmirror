@@ -417,6 +417,30 @@ describe('the writer', () => {
     // The main file alone (what the original CardMirror reads) is current.
     const { snapshot } = h.full[1]!;
     expect(latestVersion(snapshot).eq(peer.view.state.doc)).toBe(true);
+    // A stale line left beside a newer main file (that build never
+    // deletes them) changes nothing when merged back in.
+    const stale = snapshotFromEnvelope({
+      ...h.read()!,
+      updatesB64: [Buffer.from(h.appends[0]!.update).toString('base64')],
+    });
+    expect(latestVersion(stale).eq(peer.view.state.doc)).toBe(true);
+    peer.destroy();
+  });
+
+  it('closing the window (pagehide) also leaves one whole file', async () => {
+    const { session, peer, edit } = await fakeSession();
+    const h = appendingHost();
+    const handle = attachSessionHistory(session, () => 'Big Doc', h.host);
+    await handle.flush();
+    edit();
+    await settle();
+    await handle.flush();
+    expect(h.full.length).toBe(1);
+    window.dispatchEvent(new Event('pagehide'));
+    await handle.flush();
+    expect(h.full.length).toBe(2);
+    expect(latestVersion(h.full[1]!.snapshot).eq(peer.view.state.doc)).toBe(true);
+    handle.dispose();
     peer.destroy();
   });
 

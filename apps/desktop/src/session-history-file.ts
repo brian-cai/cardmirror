@@ -229,8 +229,14 @@ export function mergeHistoryUpdates(
         changeTimes.push(t);
       }
     }
-    if (l.docTitle) docTitle = l.docTitle;
-    if (l.info) info = l.info;
+    // Only lines at least as new as what's there: a main file rewritten
+    // by a build that doesn't know about appended changes (the original
+    // CardMirror) can sit beside older lines. Their changes are already
+    // in it; re-importing them is harmless.
+    if (l.updatedAt >= updatedAt) {
+      if (l.docTitle) docTitle = l.docTitle;
+      if (l.info) info = l.info;
+    }
     updatedAt = Math.max(updatedAt, l.updatedAt);
   }
   return {
@@ -248,8 +254,10 @@ export function mergeHistoryUpdates(
 export function headerWithUpdates(h: HistoryHeader, lines: readonly HistoryAppendLine[], updatesBytes: number): HistoryHeader {
   let { docTitle, updatedAt, info } = h;
   for (const l of lines) {
-    if (l.docTitle) docTitle = l.docTitle;
-    if (l.info) info = l.info;
+    if (l.updatedAt >= updatedAt) {
+      if (l.docTitle) docTitle = l.docTitle;
+      if (l.info) info = l.info;
+    }
     updatedAt = Math.max(updatedAt, l.updatedAt);
   }
   return { ...h, docTitle, updatedAt, sizeBytes: h.sizeBytes + updatesBytes, ...(info ? { info } : {}) };

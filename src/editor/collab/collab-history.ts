@@ -240,7 +240,10 @@ export function attachSessionHistory(
     }, delay);
   };
   schedule(INITIAL_WRITE_DELAY_MS);
-  const onPageHide = (): void => void write();
+  // Closing the window (or quitting) is how most sessions end: leave one
+  // whole file behind, like dispose does. The window is going away, so
+  // the full export's pause is never felt.
+  const onPageHide = (): void => void write(true);
   // Only the HIDE transition: visibilitychange also fires on tab-in, and
   // a write is a synchronous full snapshot export (0.3-0.8s on a 20 MB
   // master) — alt-tabbing BACK to a big co-edited doc froze the renderer
