@@ -49,6 +49,11 @@ export interface ListingPayload {
    *  after the session ends (Join → Past sessions → Ask for a copy).
    *  Optional: older clients neither send nor read it. */
   startedByCode?: string;
+  /** How many days the starter's computer keeps a session's history (30,
+   *  or 180 with Keep past sessions for 6 months), so Ask for a copy can
+   *  say when theirs is probably gone. Optional: older clients neither
+   *  send nor read it. */
+  keepDays?: number;
   client: string;
 }
 
@@ -114,6 +119,7 @@ export function buildListingPayload(o: {
   shareCode: string;
   people?: readonly string[];
   startedByCode?: string;
+  keepDays?: number;
 }): ListingPayload {
   const people = (o.people ?? []).map((n) => n.trim().slice(0, 60)).filter(Boolean).slice(0, LISTING_MAX_PEOPLE);
   return {
@@ -126,6 +132,7 @@ export function buildListingPayload(o: {
     ...(o.mode === 'open' ? { shareCode: o.shareCode } : {}),
     ...(people.length ? { people } : {}),
     ...(o.startedByCode && looksLikePairingCode(o.startedByCode) ? { startedByCode: o.startedByCode } : {}),
+    ...(validKeepDays(o.keepDays) ? { keepDays: o.keepDays } : {}),
     client: TEAM_SESSIONS_CLIENT,
   };
 }
@@ -148,7 +155,12 @@ export function parseListingPayload(raw: unknown): Omit<ListingPayload, 'client'
       ? { people: r['people'].map((n) => str(n, 60)).filter(Boolean).slice(0, LISTING_MAX_PEOPLE) }
       : {}),
     ...(looksLikePairingCode(str(r['startedByCode'], 200)) ? { startedByCode: str(r['startedByCode'], 200) } : {}),
+    ...(validKeepDays(r['keepDays']) ? { keepDays: r['keepDays'] } : {}),
   };
+}
+
+function validKeepDays(d: unknown): d is number {
+  return typeof d === 'number' && Number.isInteger(d) && d >= 1 && d <= 3650;
 }
 
 export function buildJoinRequestPayload(o: {
@@ -306,6 +318,7 @@ export async function listRoom(
     shareCode: string;
     people?: readonly string[];
     startedByCode?: string;
+    keepDays?: number;
   },
 ): Promise<boolean> {
   try {
@@ -379,6 +392,8 @@ export interface PastTeamSessionEntry {
   people: string[];
   /** The starter's send code (newer clients list it). */
   startedByCode?: string;
+  /** Days the starter's computer keeps history (newer clients list it). */
+  keepDays?: number;
   createdAt: number;
   lastActivity: number;
   endedAt: number;
@@ -402,6 +417,7 @@ export async function loadPastTeamSessions(ctx: TeamContext): Promise<PastTeamSe
         startedBy: listing.startedBy,
         people: listing.people ?? [],
         ...(listing.startedByCode ? { startedByCode: listing.startedByCode } : {}),
+        ...(listing.keepDays ? { keepDays: listing.keepDays } : {}),
         createdAt: s.createdAt,
         lastActivity: s.lastActivity,
         endedAt: s.endedAt,

@@ -13,7 +13,9 @@
  * it ended, as an ordinary card item the requester can open or insert.
  * Not now keeps the request for later (any window asks again after
  * NOT_NOW_MS, or at the next launch). A request for a session this
- * computer has no history of is dropped with a toast.
+ * computer has no history of is answered "no copy any more" by mail, so
+ * the asker hears back; the asking computer shows that answer as a toast
+ * and on the Ask button.
  */
 
 import { Slice } from 'prosemirror-model';
@@ -26,8 +28,11 @@ import { relayClient as pairingRelayClient } from '../pairing/relay-client.js';
 import { offerSharingSetup } from '../pairing/sharing-setup.js';
 import {
   buildCopyRequestItem,
+  buildCopyUnavailableItem,
+  copyMayBeGone,
   copySources,
   parseCopyRequest,
+  parseCopyUnavailable,
   SESSION_COPY_ITEM_TYPE,
   SESSION_COPY_MIN_VERSION,
 } from '../pairing/copy-request.js';
@@ -44,11 +49,18 @@ const LATER_KEY = 'cm-copy-request-later';
 
 // ── Asking ────────────────────────────────────────────────────────────
 
-/** Rooms asked about in this app run (the button then says so). */
-const asked = new Set<string>();
+/** Rooms asked about in this app run: how many people were asked, and
+ *  who answered that they don't have it any more. */
+const asked = new Map<string, { targets: number; none: string[] }>();
 
 export function copyAlreadyAsked(roomId: string): boolean {
   return asked.has(roomId);
+}
+
+/** Everyone asked said they no longer have it: their names, else null. */
+export function copyUnavailableFrom(roomId: string): string[] | null {
+  const a = asked.get(roomId);
+  return a && a.none.length >= a.targets ? a.none : null;
 }
 
 export interface AskableRow {
@@ -56,8 +68,22 @@ export interface AskableRow {
   name: string;
   startedBy: string;
   startedByCode?: string;
+  keepDays?: number;
   people: string[];
   endedAt: number;
+}
+
+/** Whether the people this would ask have probably deleted the session
+ *  (Past sessions then says "may be gone"). */
+export function copyProbablyGone(row: AskableRow, now = Date.now()): boolean {
+  const sources = copySources(row, settings.get('pairingPartners'), {
+    code: myCode(),
+    name: settings.get('pairingDisplayName'),
+  });
+  // The listing's keepDays is the starter's, and only a listing that
+  // carries the starter's code is that new.
+  const askingStarter = !!row.startedByCode && sources.some((s) => s.starter);
+  return copyMayBeGone(row, askingStarter, now);
 }
 
 function myCode(): string {
@@ -91,7 +117,7 @@ export async function askForCopy(row: AskableRow): Promise<{ ok: boolean; messag
     { minReceiverVersion: SESSION_COPY_MIN_VERSION, subject: `Copy of “${row.name}”?` },
   );
   if (res.ok === 0) return { ok: false, message: 'Couldn’t send the request. Check your connection and try again.' };
-  asked.add(row.roomId);
+  asked.set(row.roomId, { targets: res.ok, none: [] });
   const names = targets.map((t) => t.name);
   const named = names.length === 1 ? names[0]! : `${names.slice(0, -1).join(', ')} or ${names[names.length - 1]}`;
   return { ok: true, message: `Asked ${named}. The copy arrives in your Inbox when they send it.` };
@@ -141,8 +167,43 @@ export function installCopyRequestHandler(): void {
   setTimeout(check, 3000);
 }
 
+/** "No copy any more" answers: a toast, the Ask button says so, and the
+ *  answer leaves the inbox. Several at once (asked several people) are
+ *  one toast per session. */
+const repliesTaken = new Set<string>();
+
+async function takeUnavailableReplies(): Promise<void> {
+  // Removal is async: an inbox change can re-enter before it lands.
+  const replies = inboxStore.copyUnavailableReplies().filter((it) => !repliesTaken.has(it.id));
+  if (!replies.length) return;
+  const byRoom = new Map<string, { title: string; names: string[] }>();
+  for (const it of replies) {
+    repliesTaken.add(it.id);
+    void inboxStore.remove(it.id);
+    const p = parseCopyUnavailable(it);
+    if (!p) continue;
+    const who = senderLabel(it).name;
+    const a = asked.get(p.roomId);
+    if (a && !a.none.includes(who)) a.none.push(who);
+    const r = byRoom.get(p.roomId) ?? { title: p.title, names: [] };
+    if (!r.names.includes(who)) r.names.push(who);
+    byRoom.set(p.roomId, r);
+  }
+  for (const [roomId, r] of byRoom) {
+    const a = asked.get(roomId);
+    const others = a ? a.targets - a.none.length : 0;
+    const names = r.names.length === 1 ? r.names[0]! : `${r.names.slice(0, -1).join(', ')} and ${r.names[r.names.length - 1]}`;
+    const verb = r.names.length === 1 ? 'doesn’t' : 'don’t';
+    showToast(
+      `${names} ${verb} have “${r.title || 'that session'}” any more.` +
+        (others > 0 ? ' Still waiting on the others you asked.' : ''),
+    );
+  }
+}
+
 async function maybeAsk(): Promise<void> {
   if (showing || !document.hasFocus()) return;
+  await takeUnavailableReplies();
   const now = Date.now();
   const requests = inboxStore.copyRequests();
   // Expired or malformed requests go quietly.
@@ -177,8 +238,18 @@ async function answer(item: InboxItem, req: { roomId: string; title: string; end
   const { name, known } = senderLabel(item);
   const envelope = host ? await host.readHistory({ roomId: req.roomId }).catch(() => null) : null;
   if (!envelope) {
+    // Tell them, so they aren't left waiting. Not sent (offline): the
+    // request stays and this is tried again later.
+    const res = await pairingRelayClient
+      .send(
+        [item.senderCode],
+        buildCopyUnavailableItem({ roomId: req.roomId, title: req.title }, settings.get('pairingDisplayName')),
+        { minReceiverVersion: SESSION_COPY_MIN_VERSION, subject: `No copy of “${title}”` },
+      )
+      .catch(() => ({ ok: 0 }));
+    if (res.ok === 0) return;
     await inboxStore.remove(item.id);
-    showToast(`${name} asked for a copy of “${title}”, but this computer doesn’t have it any more.`);
+    showToast(`${name} asked for a copy of “${title}”. This computer doesn’t have it any more, so they’ve been told.`);
     return;
   }
   const ended = req.endedAt ? ` It ended ${new Date(req.endedAt).toLocaleDateString()}.` : '';
@@ -220,6 +291,7 @@ async function answer(item: InboxItem, req: { roomId: string; title: string; end
 
 export function __resetSessionCopyForTests(): void {
   asked.clear();
+  repliesTaken.clear();
   installed = false;
   showing = false;
   try {

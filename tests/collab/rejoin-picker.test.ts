@@ -274,6 +274,33 @@ describe('past sessions: this machine and the team (2026-12-07)', () => {
     expect(await pending).toBeNull();
   });
 
+  it('Ask for a copy says when the copy may be gone, and when everyone asked has said so', async () => {
+    const now = Date.now();
+    const team: TeamSessionsSource = {
+      load: async () => [],
+      loadPast: async () => [teamRow('old', now - 40 * 86_400_000, 'Sam'), teamRow('gone', now - 3_600_000, 'Ana')],
+      request: async () => ({ ok: true, message: '' }),
+      alreadyRequested: () => false,
+      askCopy: async () => ({ ok: true, message: 'Asked.' }),
+      copyAsked: (id) => id === 'gone',
+      copyUnavailable: (id) => (id === 'gone' ? ['Ana'] : null),
+      copyMayBeGone: (row) => row.roomId === 'old',
+    };
+    const pending = pickSessionToJoin([], team, []);
+    for (let i = 0; i < 3; i++) await new Promise((r) => setTimeout(r, 0));
+    const rows = [...document.querySelectorAll<HTMLElement>('.pmd-rejoin-past .pmd-rejoin-row')];
+    const row = (name: string) => rows.find((r) => r.textContent!.includes(name))!;
+    const old = row('Team old');
+    expect(old.querySelector('.pmd-rejoin-past-note')!.textContent).toBe('May be gone');
+    expect(old.querySelector<HTMLButtonElement>('.pmd-rejoin-ask-copy')!.textContent).toBe('Ask anyway');
+    const gone = row('Team gone').querySelector<HTMLButtonElement>('.pmd-rejoin-ask-copy')!;
+    expect(gone.textContent).toBe('Not available');
+    expect(gone.disabled).toBe(true);
+    expect(gone.title).toContain('Ana doesn\u2019t have it any more');
+    document.querySelector<HTMLButtonElement>('.pmd-route-cancel')!.click();
+    expect(await pending).toBeNull();
+  });
+
   it('starter keys: me by name or "you", unknowns empty, case-insensitive', () => {
     expect(starterKey('you', 'Brian')).toBe(STARTER_ME);
     expect(starterKey(' brian ', 'Brian')).toBe(STARTER_ME);

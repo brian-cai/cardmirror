@@ -196,6 +196,7 @@ describe('team sessions in the session flows', () => {
       mode: 'request',
       // So a teammate can ask Sam for a copy once it has ended.
       startedByCode: settings.get('pairingOwnCode'),
+      keepDays: 30,
       client: expect.stringMatching(/^cardmirror-xtgg\//),
     });
 

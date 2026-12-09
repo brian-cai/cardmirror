@@ -5,6 +5,27 @@ changes in each release, written for users of the editor. For
 in-depth rationale and implementation context behind each entry,
 see `DETAILED_CHANGELOG.md`.
 
+## 1.19.2 — 2026-12-09
+
+### Added
+
+- **You hear back when a copy is gone.** If someone you ask for a copy
+  no longer has the session, their computer tells yours: you get a
+  message, and the session's button in Past sessions says **Not
+  available**.
+- **"May be gone" in Past sessions.** A session that ended longer ago
+  than the other person's computer keeps sessions (30 days, or 6 months
+  if they turned that on) shows **May be gone**, and its button reads
+  **Ask anyway**.
+
+### Fixed
+
+- **Session history stays readable by the original CardMirror** on the
+  same computer. Since 1.19.1, history saves only the changes; it now
+  writes one whole file when the session ends, so the original build,
+  which reads only that file, sees the session as it ended. Leftover
+  change files it can't use are cleaned up.
+
 ## 1.19.1 — 2026-12-08
 
 ### Added

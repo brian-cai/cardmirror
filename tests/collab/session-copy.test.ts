@@ -12,8 +12,12 @@ import type { Node as PMNode } from 'prosemirror-model';
 import { schema, newHeadingId } from '../../src/schema/index.js';
 import {
   buildCopyRequestItem,
+  buildCopyUnavailableItem,
+  copyMayBeGone,
   copySources,
   parseCopyRequest,
+  parseCopyUnavailable,
+  COPY_UNAVAILABLE_ITEM_TYPE,
   SESSION_COPY_ITEM_TYPE,
   SESSION_COPY_MIN_VERSION,
 } from '../../src/editor/pairing/copy-request.js';
@@ -37,6 +41,10 @@ vi.mock('../../src/editor/pairing/relay-client.js', () => ({
 vi.mock('../../src/editor/host/index.js', async (orig) => ({
   ...(await orig<object>()),
   getElectronHost: () => ({ readHistory: async () => history }),
+}));
+const toasts: string[] = [];
+vi.mock('../../src/editor/toast.js', () => ({
+  showToast: (m: string) => void toasts.push(m),
 }));
 vi.mock('../../src/editor/confirm-dialog.js', () => ({
   showConfirm: async () => confirmAnswer,
@@ -69,6 +77,7 @@ function request(id: string, roomId: string, over: Partial<InboxItem> = {}): Inb
 
 beforeEach(() => {
   sent.length = 0;
+  toasts.length = 0;
   history = null;
   confirmAnswer = true;
   localStorage.clear();
@@ -97,6 +106,39 @@ describe('the copy request item', () => {
     expect(parseCopyRequest({ type: 'card', sliceJson: it.sliceJson })).toBeNull();
     expect(parseCopyRequest({ type: it.type, sliceJson: { copyRequest: { roomId: '../etc' } } })).toBeNull();
     expect(parseCopyRequest({ type: it.type, sliceJson: null })).toBeNull();
+  });
+});
+
+describe('the "no copy" answer', () => {
+  it('round-trips and reads as a line of text in a build without the feature', () => {
+    const it = buildCopyUnavailableItem({ roomId: 'a1b2c3d4e5f60718', title: 'R3' }, 'Sam');
+    expect(parseCopyUnavailable(it)).toEqual({ roomId: 'a1b2c3d4e5f60718', title: 'R3' });
+    const slice = checkedSliceFromJSON(it.sliceJson);
+    expect(slice.content.textBetween(0, slice.content.size)).toContain('Sam doesn\u2019t have a copy of \u201cR3\u201d');
+    expect(parseCopyUnavailable({ type: 'card', sliceJson: it.sliceJson })).toBeNull();
+    expect(parseCopyUnavailable({ type: it.type, sliceJson: { copyUnavailable: { roomId: '../x' } } })).toBeNull();
+  });
+});
+
+describe('may be gone', () => {
+  const DAY = 86_400_000;
+  const now = 1000 * DAY;
+  it('past what the person asked keeps: 30 days unless the starter lists longer', () => {
+    expect(copyMayBeGone({ endedAt: now - 10 * DAY }, true, now)).toBe(false);
+    expect(copyMayBeGone({ endedAt: now - 31 * DAY }, true, now)).toBe(true);
+    expect(copyMayBeGone({ endedAt: now - 31 * DAY, keepDays: 180 }, true, now)).toBe(false);
+    expect(copyMayBeGone({ endedAt: now - 181 * DAY, keepDays: 180 }, true, now)).toBe(true);
+    // Asking someone else: their setting isn't known.
+    expect(copyMayBeGone({ endedAt: now - 31 * DAY, keepDays: 180 }, false, now)).toBe(true);
+    expect(copyMayBeGone({ endedAt: 0 }, true, now)).toBe(false);
+  });
+
+  it('the listing carries keepDays and drops nonsense', async () => {
+    const { buildListingPayload, parseListingPayload } = await import('../../src/editor/collab/team-sessions.js');
+    const base = { name: 'R3', startedBy: 'Sam', mode: 'request' as const, shareCode: '' };
+    expect(parseListingPayload(buildListingPayload({ ...base, keepDays: 180 }))?.keepDays).toBe(180);
+    expect(buildListingPayload({ ...base, keepDays: -1 }).keepDays).toBeUndefined();
+    expect(parseListingPayload({ ...buildListingPayload(base), keepDays: '180' })?.keepDays).toBeUndefined();
   });
 });
 
@@ -219,11 +261,37 @@ describe('answering', () => {
     expect(inboxStore.copyRequests().map((i) => i.id)).toEqual(['q1']);
   });
 
-  it('a session this computer has no history of: the request is dropped', async () => {
+  it('a session this computer has no history of: the asker is told, and the request goes', async () => {
     seedInbox([request('q1', 'a1b2c3d4e5f60718')]);
     await runHandler();
-    expect(sent).toHaveLength(0);
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.codes).toEqual([ANA]);
+    expect(sent[0]!.item.type).toBe(COPY_UNAVAILABLE_ITEM_TYPE);
+    expect(parseCopyUnavailable(sent[0]!.item)).toEqual({ roomId: 'a1b2c3d4e5f60718', title: 'Round 3 Neg' });
+    expect(sent[0]!.opts).toMatchObject({ minReceiverVersion: SESSION_COPY_MIN_VERSION });
     expect(inboxStore.copyRequests()).toEqual([]);
+    expect(toasts.join(' ')).toContain('they\u2019ve been told');
+  });
+
+  it('the asker hears "no copy" once, and the Ask button then says so', async () => {
+    const { askForCopy, copyUnavailableFrom } = await import('../../src/editor/collab/session-copy.js');
+    await askForCopy({ roomId: 'a1b2c3d4e5f60718', name: 'Round 3 Neg', startedBy: 'Sam', people: [], endedAt: 9 });
+    expect(copyUnavailableFrom('a1b2c3d4e5f60718')).toBeNull();
+    sent.length = 0;
+    const it = buildCopyUnavailableItem({ roomId: 'a1b2c3d4e5f60718', title: 'Round 3 Neg' }, 'Sam');
+    seedInbox([
+      { id: 'n1', label: it.label, type: it.type, sliceJson: it.sliceJson, senderName: 'Sam', senderCode: SAM, receivedAt: Date.now(), read: false },
+    ]);
+    // Not a card: no list, no count.
+    expect(inboxStore.list()).toEqual([]);
+    expect(inboxStore.unreadCount()).toBe(0);
+    await runHandler();
+    window.dispatchEvent(new Event('focus'));
+    for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 5));
+    expect(toasts.filter((t) => t.includes('any more'))).toEqual(['Sam doesn\u2019t have \u201cRound 3 Neg\u201d any more.']);
+    expect(copyUnavailableFrom('a1b2c3d4e5f60718')).toEqual(['Sam']);
+    expect(inboxStore.copyUnavailableReplies()).toEqual([]);
+    expect(sent).toHaveLength(0);
   });
 
   it('Not now holds a request back from every window for a while; old ones expire', async () => {

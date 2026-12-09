@@ -400,6 +400,38 @@ describe('the writer', () => {
     peer.destroy();
   });
 
+  it('ending the session writes one whole file again, so a build reading only that file sees the end', async () => {
+    const { session, peer, edit } = await fakeSession();
+    const h = appendingHost();
+    const handle = attachSessionHistory(session, () => 'Big Doc', h.host);
+    await handle.flush();
+    edit();
+    await settle();
+    await handle.flush();
+    expect(h.full.length).toBe(1);
+    expect(h.appends.length).toBe(1);
+    handle.dispose();
+    for (let i = 0; i < 20 && h.full.length < 2; i++) await new Promise((r) => setTimeout(r, 5));
+    expect(h.full.length).toBe(2);
+    expect(h.appends.length).toBe(1);
+    // The main file alone (what the original CardMirror reads) is current.
+    const { snapshot } = h.full[1]!;
+    expect(latestVersion(snapshot).eq(peer.view.state.doc)).toBe(true);
+    peer.destroy();
+  });
+
+  it('ending a session with nothing appended writes nothing more', async () => {
+    const { session, peer } = await fakeSession();
+    const h = appendingHost();
+    const handle = attachSessionHistory(session, () => 'Big Doc', h.host);
+    await handle.flush();
+    handle.dispose();
+    for (let i = 0; i < 10; i++) await new Promise((r) => setTimeout(r, 5));
+    expect(h.full.length).toBe(1);
+    expect(h.appends.length).toBe(0);
+    peer.destroy();
+  });
+
   it('writes on first flush, skips idle rewrites, writes again on change', async () => {
     const { session, peer, edit } = await fakeSession();
     const { host, writes } = captureHost();

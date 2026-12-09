@@ -100,6 +100,8 @@ export interface PastTeamRow {
   people: string[];
   /** The starter's send code (newer listings carry it). */
   startedByCode?: string;
+  /** Days the starter's computer keeps history (newer listings carry it). */
+  keepDays?: number;
   createdAt: number;
   lastActivity: number;
   endedAt: number;
@@ -195,6 +197,10 @@ export interface TeamSessionsSource {
   /** Ask someone who was in an ended session for a copy of it. */
   askCopy?(row: PastTeamRow): Promise<{ ok: boolean; message: string }>;
   copyAsked?(roomId: string): boolean;
+  /** Everyone asked answered that they don't have it any more: who. */
+  copyUnavailable?(roomId: string): string[] | null;
+  /** It ended longer ago than whoever would be asked keeps history. */
+  copyMayBeGone?(row: PastTeamRow): boolean;
   /** Refresh period while the dialog is open (default 15 s). */
   refreshMs?: number;
 }
@@ -749,19 +755,37 @@ export function pickSessionToJoin(
             wrap.appendChild(btn);
           } else if (t && team?.askCopy) {
             const asked = team.copyAsked?.(p.roomId) ?? false;
+            const gone = team.copyMayBeGone?.(t) ?? false;
+            const who = startedBy && startedBy !== 'A teammate' ? startedBy : 'whoever ran it';
             const btn = document.createElement('button');
             btn.type = 'button';
             btn.className = 'pmd-rejoin-team-btn pmd-rejoin-ask-copy';
-            btn.textContent = asked ? 'Asked' : 'Ask for a copy';
+            const show = (): void => {
+              const none = team.copyUnavailable?.(p.roomId) ?? null;
+              if (none) {
+                btn.textContent = 'Not available';
+                btn.disabled = true;
+                btn.title = `${none.join(', ')} ${none.length === 1 ? 'doesn\u2019t' : 'don\u2019t'} have it any more.`;
+              }
+            };
+            btn.textContent = asked ? 'Asked' : gone ? 'Ask anyway' : 'Ask for a copy';
             btn.disabled = asked;
-            btn.title = `This computer wasn\u2019t in this session. Ask ${
-              startedBy && startedBy !== 'A teammate' ? startedBy : 'whoever ran it'
-            } to send you the document as it ended.`;
+            btn.title = gone
+              ? `This computer wasn\u2019t in this session, and it ended longer ago than ${who}\u2019s computer keeps sessions, so it may be gone. You\u2019ll hear back either way.`
+              : `This computer wasn\u2019t in this session. Ask ${who} to send you the document as it ended.`;
+            show();
+            if (gone && !btn.disabled) {
+              const note = document.createElement('span');
+              note.className = 'pmd-rejoin-past-note';
+              note.textContent = 'May be gone';
+              note.title = btn.title;
+              wrap.appendChild(note);
+            }
             btn.addEventListener('click', () => {
               btn.disabled = true;
               btn.textContent = 'Asking\u2026';
               void team.askCopy!(t).then((res) => {
-                btn.textContent = res.ok ? 'Asked' : 'Ask for a copy';
+                btn.textContent = res.ok ? 'Asked' : gone ? 'Ask anyway' : 'Ask for a copy';
                 btn.disabled = res.ok;
                 pastNote.hidden = false;
                 pastNote.textContent = res.message;

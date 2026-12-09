@@ -83,6 +83,10 @@ const team = (rows: TeamSessionRow[], pastRows: PastTeamRow[] = []) => ({
   alreadyRequested: () => false,
   askCopy: async () => ({ ok: true, message: 'Asked Ana Lopez. The copy arrives in your Inbox when they send it.' }),
   copyAsked: () => false,
+  // Every Ask state shows somewhere: May be gone + Ask anyway on the
+  // widest row variant, Not available on another.
+  copyUnavailable: (id: string) => (id === 'team-past-1' ? ['Ana Lopez'] : null),
+  copyMayBeGone: (row: PastTeamRow) => row.roomId !== 'team-past-1',
   refreshMs: 3_600_000,
 });
 

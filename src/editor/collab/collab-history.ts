@@ -129,7 +129,11 @@ export function attachSessionHistory(
   let seed: string | null | undefined;
   const seedOnce = (): string | null => (seed === undefined ? (seed = seedPeer(session)) : seed);
 
-  const writeInner = async (): Promise<void> => {
+  // `whole`: write one full file even if only changes are pending, so
+  // the file on disk stands alone again (a build that reads only the
+  // main file, like the original CardMirror on the same computer, then
+  // sees the session as it ended).
+  const writeInner = async (whole = false): Promise<void> => {
     if (disposed || !host) return;
     try {
       if (!seeded) {
@@ -147,7 +151,8 @@ export function attachSessionHistory(
         }
       }
       const version = session.encodedVersion();
-      if (writtenVersion && bytesEqual(writtenVersion, version)) return;
+      const compact = whole && appendedBytes > 0;
+      if (writtenVersion && bytesEqual(writtenVersion, version) && !compact) return;
       // Note how far each peer had advanced by now — the version list's
       // only clock. VV counters are exclusive uppers ("knows ops < v").
       const now = Date.now();
@@ -166,6 +171,7 @@ export function attachSessionHistory(
       // master), an update since a version is about a millisecond. A full
       // snapshot again once the appended changes reach half its size.
       const append =
+        !whole &&
         writtenOplog !== null &&
         !!host.appendHistory &&
         appendedBytes < Math.max(APPEND_COMPACT_MIN_BYTES, lastSnapshotBytes / 2);
@@ -213,8 +219,8 @@ export function attachSessionHistory(
     }
   };
 
-  const write = (): Promise<void> => {
-    tail = tail.then(writeInner);
+  const write = (whole = false): Promise<void> => {
+    tail = tail.then(() => writeInner(whole));
     return tail;
   };
 
@@ -252,7 +258,7 @@ export function attachSessionHistory(
       // then stop. The file itself is retained unconditionally — a
       // remote tombstone must not be able to destroy the evidence.
       stopping = true;
-      void write().finally(() => {
+      void write(true).finally(() => {
         disposed = true;
       });
       if (timer !== null) clearTimeout(timer);

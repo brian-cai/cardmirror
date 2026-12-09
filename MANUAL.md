@@ -2022,7 +2022,10 @@ your contacts, a contact who was in it) to send it. They're asked in a
 dialog; if they agree, the document as the session ended arrives in your
 Inbox, where **Open** (Open as document in the Inbox window) opens it as a
 new, unsaved document. It only reaches them if they're on 1.19.1 or later
-and still have the session (30 days, or 6 months with the setting).
+and still have the session (30 days, or 6 months with the setting). If
+they don't have it any more, you're told, and the button says **Not
+available**. A session that ended longer ago than they keep sessions
+shows **May be gone**; **Ask anyway** still asks.
 Sessions started with "don't list",
 or from versions without team sessions, aren't there. When the sessions
 listed were started by more than one person, **Started by** narrows every

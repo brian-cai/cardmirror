@@ -2525,7 +2525,17 @@ async function pruneHistoryFiles(): Promise<void> {
     return; // No folder yet → nothing to prune.
   }
   const files: { path: string; mtimeMs: number; size: number }[] = [];
+  const names = new Set(entries);
   for (const name of entries) {
+    // Appended changes whose main file is gone (deleted or pruned by a
+    // build that doesn't know about them, like the original CardMirror
+    // sharing this folder) can never be read: remove them.
+    if (name.endsWith(`${HISTORY_EXTENSION}${HISTORY_UPDATES_SUFFIX}`)) {
+      if (!names.has(name.slice(0, -HISTORY_UPDATES_SUFFIX.length))) {
+        await fs.unlink(path.join(journalsDir(), name)).catch(() => {});
+      }
+      continue;
+    }
     if (!name.endsWith(HISTORY_EXTENSION)) continue;
     const fullPath = path.join(journalsDir(), name);
     try {

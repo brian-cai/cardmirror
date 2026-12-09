@@ -30,6 +30,8 @@ import { looksLikePairingCode, normalizePairingCode } from './pairing-ids.js';
 
 export const COPY_REQUEST_ITEM_TYPE = 'copy-request';
 export const SESSION_COPY_ITEM_TYPE = 'session-copy';
+/** The answer when the computer asked has no history of the session. */
+export const COPY_UNAVAILABLE_ITEM_TYPE = 'copy-unavailable';
 /** First release that understands both items. */
 export const SESSION_COPY_MIN_VERSION = '1.19.1';
 
@@ -74,6 +76,60 @@ export function parseCopyRequest(item: Pick<InboxItem, 'type' | 'sliceJson'>): C
 /** Requests are not cards: kept out of the inbox lists and counts. */
 export function isCopyRequest(item: Pick<InboxItem, 'type'>): boolean {
   return item.type === COPY_REQUEST_ITEM_TYPE;
+}
+
+/** "I don't have it any more", mailed back to whoever asked. Like the
+ *  request, its slice is a readable line (1.19.1 shows it as a card) and
+ *  the data rides beside it as `copyUnavailable` {roomId, title}. */
+export function buildCopyUnavailableItem(p: { roomId: string; title: string }, from: string): SendItem {
+  const who = from.trim() || 'Your teammate';
+  const title = p.title || 'that co-editing session';
+  const text =
+    `${who} doesn\u2019t have a copy of \u201c${title}\u201d any more: their computer keeps a session ` +
+    `for 30 days unless they keep past sessions for 6 months, or the session ran on another computer.`;
+  const para = schema.nodes['paragraph']!.create(null, schema.text(text));
+  return {
+    label: `No copy of \u201c${title}\u201d`,
+    type: COPY_UNAVAILABLE_ITEM_TYPE,
+    sliceJson: {
+      ...new Slice(Fragment.from(para), 0, 0).toJSON(),
+      copyUnavailable: { roomId: p.roomId, title: p.title },
+    },
+  };
+}
+
+export function parseCopyUnavailable(
+  item: Pick<InboxItem, 'type' | 'sliceJson'>,
+): { roomId: string; title: string } | null {
+  if (item.type !== COPY_UNAVAILABLE_ITEM_TYPE) return null;
+  const outer = item.sliceJson as Record<string, unknown> | null;
+  const p = outer && typeof outer === 'object' ? (outer['copyUnavailable'] as Record<string, unknown> | null) : null;
+  if (!p || typeof p !== 'object') return null;
+  const roomId = p['roomId'];
+  if (typeof roomId !== 'string' || !/^[A-Za-z0-9_-]{4,128}$/.test(roomId)) return null;
+  return { roomId, title: typeof p['title'] === 'string' ? p['title'].slice(0, 200) : '' };
+}
+
+/** A request or its "no copy" answer: neither is a card. */
+export function isCopyControl(item: Pick<InboxItem, 'type'>): boolean {
+  return item.type === COPY_REQUEST_ITEM_TYPE || item.type === COPY_UNAVAILABLE_ITEM_TYPE;
+}
+
+/** How long a computer keeps a session's history unless told otherwise. */
+export const DEFAULT_HISTORY_KEEP_DAYS = 30;
+
+/** Whether whoever would be asked has probably deleted the session by
+ *  now: it ended longer ago than they keep history. The starter's own
+ *  setting rides in newer listings (`keepDays`); anyone else is assumed
+ *  to keep the default. Pure. */
+export function copyMayBeGone(
+  row: { endedAt: number; keepDays?: number },
+  askingStarter: boolean,
+  now: number,
+): boolean {
+  if (!row.endedAt) return false;
+  const days = askingStarter && row.keepDays ? row.keepDays : DEFAULT_HISTORY_KEEP_DAYS;
+  return now - row.endedAt > days * 24 * 60 * 60 * 1000;
 }
 
 export interface CopySource {

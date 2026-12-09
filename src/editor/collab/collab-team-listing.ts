@@ -16,7 +16,7 @@ import { relayClient as pairingRelayClient } from '../pairing/relay-client.js';
 import { buildRoomInviteItem, roomInviteFloor } from '../pairing/room-invite.js';
 import { collabEnabled } from './collab-gate.js';
 import { joinWhenApproved } from './approved-invite-join.js';
-import { askForCopy, copyAlreadyAsked } from './session-copy.js';
+import { askForCopy, copyAlreadyAsked, copyProbablyGone, copyUnavailableFrom } from './session-copy.js';
 import { CollabSession } from './collab-session.js';
 import { actionSession, roomLiveInWindow, sessionFor, sessions } from './collab-ui-state.js';
 import { sessionDocTitle, sessionLabel } from './collab-titles.js';
@@ -84,6 +84,7 @@ export function listStartedSession(roomId: string, name: string, shareCode: stri
     mode: settings.get('teamSessionsOpen') ? 'open' : 'request',
     shareCode,
     startedByCode: ownPairingCode(),
+    keepDays: settings.get('pastSessionsKeepLonger') ? 180 : 30,
   });
 }
 
@@ -100,6 +101,7 @@ export function relistSession(roomId: string, name: string, shareCode: string, p
     mode,
     shareCode,
     startedByCode: ownPairingCode(),
+    keepDays: settings.get('pastSessionsKeepLonger') ? 180 : 30,
     ...(people ? { people } : {}),
   });
 }
@@ -181,6 +183,8 @@ export function teamJoinSource(): TeamSessionsSource | undefined {
     alreadyRequested,
     askCopy: (row) => askForCopy({ ...row, name: row.name }),
     copyAsked: copyAlreadyAsked,
+    copyUnavailable: copyUnavailableFrom,
+    copyMayBeGone: (row) => copyProbablyGone({ ...row, name: row.name }),
     request: async (row) => {
       const ctx = teamContext();
       const code = ownPairingCode();

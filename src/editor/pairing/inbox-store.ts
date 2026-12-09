@@ -19,7 +19,7 @@
 
 import { getElectronHost } from '../host/index.js';
 import { settings } from '../settings.js';
-import { isCopyRequest } from './copy-request.js';
+import { isCopyControl, isCopyRequest, COPY_UNAVAILABLE_ITEM_TYPE } from './copy-request.js';
 import { cleanSubject } from './send-subject.js';
 
 export interface InboxItem {
@@ -151,7 +151,7 @@ class InboxStore {
    *  view — list, unread count, or subscriber snapshots. */
   private visible(items: InboxItem[]): InboxItem[] {
     return filterBlockedItems(items, settings.get('pairingBlockedCodes')).filter(
-      (it) => !it.archived && !isCopyRequest(it),
+      (it) => !it.archived && !isCopyControl(it),
     );
   }
 
@@ -162,12 +162,19 @@ class InboxStore {
     return filterBlockedItems(this.items, settings.get('pairingBlockedCodes')).filter(isCopyRequest);
   }
 
+  /** "No copy any more" answers to this computer's requests, oldest first. */
+  copyUnavailableReplies(): InboxItem[] {
+    return filterBlockedItems(this.items, settings.get('pairingBlockedCodes')).filter(
+      (it) => it.type === COPY_UNAVAILABLE_ITEM_TYPE,
+    );
+  }
+
   /** The Archive: items the user moved out of the inbox (blocked senders
    *  removed, same order as `list`). They appear nowhere else — not in
    *  `list`, the unread count, or subscriber snapshots. */
   archivedList(): InboxItem[] {
     return filterBlockedItems(this.items, settings.get('pairingBlockedCodes')).filter(
-      (it) => it.archived === true && !isCopyRequest(it),
+      (it) => it.archived === true && !isCopyControl(it),
     );
   }
 
