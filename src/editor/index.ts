@@ -414,6 +414,7 @@ import {
   resetNavTextScale,
   handleNavWheel,
 } from './nav-text-size.js';
+import { mirrorHiddenToBodyClass } from './visibility-classes.js';
 
 // Install the last-resort error hooks before ANY app wiring — an exception
 // during boot or in a fire-and-forget flow must never be invisible again.
@@ -1076,6 +1077,9 @@ const createFlashcardBtn = document.getElementById('create-flashcard-btn') as HT
 const manageFlashcardsBtn = document.getElementById('manage-flashcards-btn') as HTMLButtonElement | null;
 const askAiBtn = document.getElementById('ask-ai-btn') as HTMLButtonElement | null;
 const commentsColumnEl = document.getElementById('comments-column') as HTMLElement | null;
+// body.pmd-comments-open stands in for `body:has(#comments-column:not([hidden]))`,
+// which re-styled the whole document on every `hidden` change anywhere.
+if (commentsColumnEl) mirrorHiddenToBodyClass(commentsColumnEl, 'pmd-comments-open');
 const wordCountText = document.getElementById('word-count-text')!;
 // The read-time readout links to the readers' words-per-minute settings.
 {
