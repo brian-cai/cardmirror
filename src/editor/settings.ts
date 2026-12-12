@@ -14,6 +14,7 @@ import { sanitizeAcronymPattern, type AcronymPattern } from './acronym-patterns.
 import type { IconName } from './icons.js';
 import { getHost } from './host/index.js';
 import { isLiteBuild } from './lite.js';
+import { PICKUP_CHORD_DEFAULT, normalizePickupChord } from './pickup-chord.js';
 import { DEFAULT_SPEECH_FILENAME_TEMPLATE } from './speech-filename-default.js';
 
 /** Body-text zoom bounds (percent). The live per-window / per-pane zoom AND the
@@ -101,7 +102,7 @@ const SECRET_SETTING_KEYS = new Set<string>([
 export const IMPORTABLE_SETTING_KEYS: ReadonlySet<string> = new Set<string>([
   // Navigation pane
   'navWidth', 'navMaxLevel', 'navSearchLevel', 'navSearchHideNonMatches', 'navSearchContent',
-  'navFollowCursor', 'dragInteractions', 'formatNavPaneByType', 'navLongHeadings', 'navAnalyticItalics',
+  'navFollowCursor', 'dragInteractions', 'editorPickupChord', 'formatNavPaneByType', 'navLongHeadings', 'navAnalyticItalics',
   'navTextScale', 'navScrollResize',
   // Speech / send / read / marked docs (folders pass the exists-check)
   'defaultSpeechDocFolder', 'defaultSpeechDocFormat', 'speechDocFilenameTemplate',
@@ -608,6 +609,9 @@ export interface Settings {
    *  a scrolling finger reads as a drag (iPad classroom request,
    *  2026-08-31). Sends/receives and pane resizing are unaffected. */
   dragInteractions: boolean;
+  /** The modifier keys held to drag a card off the page, as a
+   *  pickup-chord.ts string. */
+  editorPickupChord: string;
   /** When true (default), `New document` mounts the CardMirror
    *  welcome / onboarding doc. When false, it mounts a blank
    *  doc — a single empty paragraph. The starter is the same one
@@ -2102,6 +2106,7 @@ const DEFAULTS: Settings = {
   navFollowCursor: true,
   navFollowScroll: false,
   dragInteractions: true,
+  editorPickupChord: PICKUP_CHORD_DEFAULT,
   copyPreviousCiteNearestOnly: true,
   insertHeadingsAfterSection: false,
   showOnboardingStarter: true,
@@ -2583,6 +2588,7 @@ export interface SettingMeta {
     | 'ribbonScale'
     | 'navTextScale'
     | 'chromeScale'
+    | 'pickupChord'
     | 'password'
     | 'voiceInputDevice'
     | 'voiceDashStyle'
@@ -2818,7 +2824,7 @@ const ALL_SETTING_METADATA: SettingMeta[] = [
     key: 'dragInteractions',
     label: 'Drag to rearrange',
     description:
-      'Move cards and sections by dragging — rows in the navigation pane, and the pickup-modifier drag in the editor. Turn this off on touch devices where scrolling with a finger keeps picking things up instead; clicking still navigates, and moving content still works via cut/paste and Send.',
+      'Move cards and sections by dragging — rows in the navigation pane, and the held-keys drag on the page (choose the keys under Keyboard). Turn this off on touch devices where scrolling with a finger keeps picking things up instead; clicking still navigates, and moving content still works via cut/paste and Send.',
     kind: 'toggle',
     category: 'general',
     section: 'Workspace',
@@ -4616,6 +4622,18 @@ const ALL_SETTING_METADATA: SettingMeta[] = [
       'Rebind any ribbon / menu command to your own keys. Click + on a row to add a binding; click × on a chip to remove one; click ↺ to restore that row\'s defaults.',
     kind: 'keybindings',
     category: 'shortcuts',
+    // The drag-keys row sits inside this one (between the list and the
+    // macros), so a search for it has to surface this row.
+    aliases: ['pickup', 'drag modifier', 'drag chord', 'drag from the page', 'click and drag', 'drag card', 'keyboard macros'],
+  },
+  {
+    key: 'editorPickupChord',
+    label: 'Keys held to drag from the page',
+    description:
+      'Hold these keys, then click and drag a card, block or other section straight off the page to move it. Three combinations are offered; Custom takes any combination of modifier keys, plus one more key if you want.',
+    kind: 'pickupChord',
+    category: 'shortcuts',
+    aliases: ['pickup', 'drag modifier', 'drag chord', 'drag from editor', 'click and drag', 'drag card'],
   },
 
   // ─── Comments & AI ──────────────────────────────────────────────
@@ -5599,6 +5617,7 @@ function sanitize(s: Settings): Settings {
     navFollowCursor: s.navFollowCursor !== false,
     navFollowScroll: s.navFollowScroll === true,
     dragInteractions: s.dragInteractions !== false,
+    editorPickupChord: normalizePickupChord(s.editorPickupChord),
     readerReduceMotion: s.readerReduceMotion === true,
     // Default-on: preserve `false` only when explicitly set so the
     // onboarding shows up for new installs and survives upgrades
