@@ -14,7 +14,7 @@ import { normalizeForMatch } from './word-break.js';
 import type { EditorView } from 'prosemirror-view';
 import { serializeRangesForClipboard } from './clipboard-slice.js';
 import { type Node as PMNode } from 'prosemirror-model';
-import { NodeSelection, TextSelection } from 'prosemirror-state';
+import { NodeSelection, TextSelection, type Transaction } from 'prosemirror-state';
 import { type Mappable } from 'prosemirror-transform';
 import { settings, SETTINGS_DEFAULTS } from './settings.js';
 import { stepNavTextScale, resetNavTextScale } from './nav-text-size.js';
@@ -78,6 +78,8 @@ import {
   computeHeadingRange,
   zoneRangeForEntry,
   headingInsertPos,
+  trHeadingIds,
+  trMayAddHeadings,
   TYPE_LABEL,
   type HeadingEntry,
 } from './headings.js';
@@ -962,23 +964,29 @@ export class NavigationPanel {
    * settings repaint) makes the new headings look already-seen and
    * this becomes a silent no-op.
    *
-   * Runs on every synced transaction, so with no new heading it returns
-   * without rendering (the debounced update() picks up any other change),
-   * and otherwise renders through update()'s unchanged-aware path — a full
-   * rebuild per partner keystroke was ~22 ms on a 9,600-heading file.
+   * With no new heading it returns without rendering (the debounced
+   * update() picks up any other change), and otherwise renders through
+   * update()'s unchanged-aware path.
+   *
+   * `render: false` folds without painting, for a caller that already
+   * has a debounced `update()` queued (see `foldSyncedHeadings`).
+   * `only` limits the fold to those ids (null = every new heading).
    */
-  applyMaxLevelToNewHeadings(): void {
+  applyMaxLevelToNewHeadings(
+    opts: { render?: boolean; only?: ReadonlySet<string> | null } = {},
+  ): void {
     const view = this.view;
     if (!view) return;
     const doc = view.state.doc;
     this.currentDoc = doc;
     const maxLevel = this.maxLevel;
-    const entries = collectHeadings(doc);
+    const entries = collectHeadings(doc, { skipCite: true }); // cite unused here
     let anyNew = false;
     for (let i = 0; i < entries.length; i++) {
       const entry = entries[i]!;
       if (entry.id == null) continue;
       if (this.lastSeenIds.has(entry.id)) continue; // not new
+      if (opts.only && !opts.only.has(entry.id)) continue;
       anyNew = true;
       const next = entries[i + 1];
       const hasChildren = next != null && next.level > entry.level;
@@ -988,7 +996,29 @@ export class NavigationPanel {
       }
     }
     if (!anyNew) return;
+    if (opts.render === false) {
+      // Mark them seen now, as the skipped render would have, so a second
+      // call before the queued render doesn't treat them as new again.
+      for (const entry of entries) if (entry.id != null) this.lastSeenIds.add(entry.id);
+      return;
+    }
     this.update(doc);
+  }
+
+  /** Fold the headings a sync-origin transaction (a partner's edit, a
+   *  joined session's fill) brought in to this pane's depth. Called from
+   *  dispatchTransaction, which also queues the debounced `update()` — so
+   *  this only folds, never paints: rendering here too rebuilt the whole
+   *  outline synchronously for every received batch, then again in the
+   *  debounced update. A transaction that can't have added a heading (a
+   *  partner's typing) skips even the heading walk.
+   *
+   *  Only the headings `tr` itself carried fold: the user's own paste
+   *  since the last render is unseen too (renders wait for a pause in
+   *  the edits), so a partner's batch can land in between. */
+  foldSyncedHeadings(tr: Transaction): void {
+    if (!trMayAddHeadings(tr)) return;
+    this.applyMaxLevelToNewHeadings({ render: false, only: trHeadingIds(tr) });
   }
 
   /** Positions (in `doc`) of the live zones the divergence plugin has flagged.
