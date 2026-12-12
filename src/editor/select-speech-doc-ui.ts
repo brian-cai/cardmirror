@@ -21,6 +21,10 @@ import { pushOverlay, popOverlay } from './overlay-stack.js';
 import { isBackdropClick } from './backdrop-click.js';
 
 let openOverlay: HTMLDivElement | null = null;
+/** True while the document list is being fetched, before the overlay
+ *  exists. A second open in that gap would build a second overlay that
+ *  nothing tracks, so it could never be closed. */
+let opening = false;
 let overlayToken: symbol | null = null;
 
 interface DocRow {
@@ -116,13 +120,20 @@ export async function openSelectSpeechDocModal(opts: PickSpeechDocOptions = {}):
     closeModal();
     return;
   }
+  if (opening) return;
   const host = getElectronHost();
   if (!host) {
     showToast('Select Speech Doc is only available in the desktop app.');
     return;
   }
 
-  const rows = (await host.listDocs()).filter((r) => r.uid !== opts.excludeUid);
+  opening = true;
+  let rows: Awaited<ReturnType<typeof host.listDocs>>;
+  try {
+    rows = (await host.listDocs()).filter((r) => r.uid !== opts.excludeUid);
+  } finally {
+    opening = false;
+  }
 
   restoreFocusOnClose = captureFocusForDialog();
   const overlay = document.createElement('div');
