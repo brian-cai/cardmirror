@@ -499,6 +499,12 @@ interface ElectronAPI {
    *  relay that offers it ({} otherwise). Signed in main. */
   mailboxProof?(payload: { baseUrl: string; token: string; method: 'PUT' | 'DELETE'; code: string; body?: string }): Promise<Record<string, string>>;
   pairingDisconnectAccount?(): Promise<PairingAccountStatusIpc>;
+  citeModelInfo?(): Promise<CiteModelInfo>;
+  citeModelDownload?(): Promise<{ ok: boolean; error?: string }>;
+  citeModelDelete?(): Promise<{ ok: boolean; error?: string }>;
+  citeModelChat?(payload: CiteModelChatPayload): Promise<CiteModelChatResult>;
+  citeModelUnload?(): Promise<{ wasLoaded: boolean }>;
+  onCiteModelDownloadProgress?(handler: (p: CiteModelDownloadProgress) => void): () => void;
   onPairingEntitlementChanged?(
     handler: (status: PairingAccountStatusIpc & { evicted?: boolean; lapsed?: boolean }) => void,
   ): () => void;
@@ -716,6 +722,37 @@ interface ElectronAPI {
     handler: (note: { kind: 'seen' | 'unidentified'; appId?: string; when?: string }) => void,
   ): () => void;
 }
+
+/** The downloadable local model behind "Use a local model for cites".
+ *  The main process owns the files and the model server; the renderer
+ *  only asks whether it is installed and hands over request bodies. */
+export interface CiteModelInfo {
+  /** False where no model engine is published for this OS/CPU. */
+  supported: boolean;
+  present: boolean;
+  downloading: boolean;
+  /** What a download would still fetch. */
+  sizeMB: number;
+}
+export interface CiteModelDownloadProgress {
+  part: 'engine' | 'adapter' | 'model';
+  pct: number;
+  receivedMB: number;
+  totalMB: number;
+  verifying: boolean;
+}
+export interface CiteModelChatPayload {
+  /** The chat-completions JSON body, already serialized. */
+  body: string;
+  timeoutMs: number;
+}
+export type CiteModelChatResult =
+  | { ok: true; status: number; body: string; retryAfter: string | null }
+  | {
+      ok: false;
+      error: 'timeout' | 'network' | 'bad-request' | 'not-installed' | 'start-failed';
+      message: string;
+    };
 
 function api(): ElectronAPI {
   const x = (window as unknown as { electronAPI?: ElectronAPI }).electronAPI;
@@ -1495,6 +1532,31 @@ export class ElectronHost implements Host {
         email: '',
       }
     );
+  }
+
+  /** Whether this desktop build has the local cite model at all
+   *  (absent on Lite and on shells older than the feature). */
+  citeModelAvailable(): boolean {
+    return typeof api().citeModelChat === 'function';
+  }
+
+  /** Stop the model server now. Resolves whether one was running. */
+  async citeModelUnload(): Promise<boolean> {
+    try {
+      return (await api().citeModelUnload?.())?.wasLoaded === true;
+    } catch {
+      return false;
+    }
+  }
+
+  async citeModelChat(payload: CiteModelChatPayload): Promise<CiteModelChatResult> {
+    const call = api().citeModelChat;
+    if (!call) return { ok: false, error: 'not-installed', message: '' };
+    try {
+      return await call(payload);
+    } catch (e) {
+      return { ok: false, error: 'network', message: e instanceof Error ? e.message : String(e) };
+    }
   }
 
   async pairingDisconnectAccount(): Promise<PairingAccountStatusIpc> {

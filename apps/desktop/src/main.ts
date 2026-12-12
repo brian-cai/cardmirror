@@ -60,6 +60,7 @@ import { registerDocCacheIpc } from './doc-cache-ipc.js';
 import { writeFileDurably } from './durable-write.js';
 import { createOfflineCopies, createReadGate, offlineCopyName, readOrOfferCopy } from './offline-copies.js';
 import { registerPairingIpc, relayUrl } from './pairing-ipc.js';
+import { registerCiteModelIpc } from './cite-model/ipc.js';
 import { LITE_BUILD } from './lite-build.js';
 
 /** Which CardMirror this is, in the window title and the Mac About panel
@@ -3641,6 +3642,10 @@ ipcMain.handle('host:flow-post', async (_event, appId: string, route: string, bo
 // never call it, and the absent handlers make any stray call reject
 // into the callers' existing catch paths.
 if (!LITE_BUILD) registerPairingIpc();
+// The downloadable local model for the cite tools. Lite registers
+// nothing: it makes no network requests, loopback included, and the
+// renderer's AI gate is already off there.
+if (!LITE_BUILD) registerCiteModelIpc();
 // The plugin installer's allowlist fetch rides the same relay (and the
 // same self-hosted override) as pairing — a getter, so a settings change
 // takes effect without a restart. The route itself is ungated.
