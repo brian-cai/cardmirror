@@ -101,7 +101,7 @@ const SECRET_SETTING_KEYS = new Set<string>([
 export const IMPORTABLE_SETTING_KEYS: ReadonlySet<string> = new Set<string>([
   // Navigation pane
   'navWidth', 'navMaxLevel', 'navSearchLevel', 'navSearchHideNonMatches', 'navSearchContent',
-  'navFollowCursor', 'dragInteractions', 'formatNavPaneByType', 'navAnalyticItalics',
+  'navFollowCursor', 'dragInteractions', 'formatNavPaneByType', 'navLongHeadings', 'navAnalyticItalics',
   'navTextScale', 'navScrollResize',
   // Speech / send / read / marked docs (folders pass the exists-check)
   'defaultSpeechDocFolder', 'defaultSpeechDocFormat', 'speechDocFilenameTemplate',
@@ -898,6 +898,14 @@ export interface Settings {
    *  hierarchy. Display-only; doesn't touch the underlying doc.
    *  Symmetric in single-doc and multi-pane layouts. */
   formatNavPaneByType: boolean;
+  /** What a nav pane row does with a heading too long for its width:
+   *  'end' cuts off the end (the long-standing behavior), 'middle'
+   *  keeps the last few characters and cuts out the middle, 'wrap'
+   *  shows the whole heading on as many lines as it needs. Pocket, hat
+   *  and block rows only; tags and analytics always cut off at the end. Resolved
+   *  into an `html.pmd-nav-long-*` class; the desktop layouts only (the
+   *  mobile outline has its own three-line clamp). */
+  navLongHeadings: 'end' | 'middle' | 'wrap';
   /** Built-in countdown timer settings. (Panel visibility lives
    *  in `timer-state.ts`, not here — shared via BroadcastChannel
    *  so toggling the timer on in one window opens it in every
@@ -2151,6 +2159,7 @@ const DEFAULTS: Settings = {
   customColorOverrides: {},
   navPaneVisible: true,
   formatNavPaneByType: true,
+  navLongHeadings: 'end',
   timerProfile: 'highSchool',
   timerProfiles: {
     highSchool: { speechPresets: [3, 5, 8, 10], prepMinutes: 8 },
@@ -2567,6 +2576,7 @@ export interface SettingMeta {
     | 'timerFlashSeconds'
     | 'timerPrepLabel'
     | 'timerPosition'
+    | 'navLongHeadings'
     | 'enterAfterStyle'
     | 'wordCountOrder'
     | 'arrangeSpeechSide'
@@ -3926,6 +3936,16 @@ const ALL_SETTING_METADATA: SettingMeta[] = [
     section: 'Nav pane & indicators',
   },
   {
+    key: 'navLongHeadings',
+    label: 'Long headings in the nav pane',
+    description:
+      'What a pocket, hat or block entry in the nav pane does when its heading is too long to fit. Cut off the end shows the start of the heading. Cut off the middle also keeps the last seven non-blank characters, so headings that differ only at the end stay distinguishable. Wrap shows the whole heading on as many lines as it needs. Tags and analytics always cut off at the end.',
+    kind: 'navLongHeadings',
+    category: 'appearance',
+    section: 'Nav pane & indicators',
+    aliases: ['truncate headings', 'nav wrap', 'wrap headings', 'middle truncation', 'ellipsis', 'long tags'],
+  },
+  {
     key: 'showCitePreview',
     label: 'Cite preview on hover',
     description:
@@ -5100,6 +5120,14 @@ const ALL_CYCLABLE_SETTINGS: readonly CyclableSetting[] = [
     ],
   },
   {
+    key: 'navLongHeadings',
+    values: [
+      { value: 'end', label: 'Cut off the end' },
+      { value: 'middle', label: 'Cut off the middle' },
+      { value: 'wrap', label: 'Wrap' },
+    ],
+  },
+  {
     key: 'multiDocLayoutMode',
     values: [
       { value: 'compact', label: 'Compact' },
@@ -5673,6 +5701,8 @@ function sanitize(s: Settings): Settings {
     navPaneVisible: s.navPaneVisible === false ? false : true,
     // Default-on: only an explicit `false` disables it.
     formatNavPaneByType: s.formatNavPaneByType === false ? false : true,
+    navLongHeadings:
+      s.navLongHeadings === 'middle' || s.navLongHeadings === 'wrap' ? s.navLongHeadings : 'end',
     timerProfile:
       s.timerProfile === 'college' || s.timerProfile === 'pomodoro'
         ? s.timerProfile

@@ -3209,6 +3209,17 @@ function applyFormatNavPaneByType(on: boolean): void {
 }
 applyFormatNavPaneByType(settings.get('formatNavPaneByType'));
 
+/** Apply the `navLongHeadings` setting as an `<html>` class
+ *  (`pmd-nav-long-middle` / `pmd-nav-long-wrap`; neither for the
+ *  default). The nav pane builds the split label the middle mode
+ *  needs; style.css does the rest. */
+function applyNavLongHeadings(mode: 'end' | 'middle' | 'wrap'): void {
+  const root = document.documentElement.classList;
+  root.toggle('pmd-nav-long-middle', mode === 'middle');
+  root.toggle('pmd-nav-long-wrap', mode === 'wrap');
+}
+applyNavLongHeadings(settings.get('navLongHeadings'));
+
 // Speech-doc buttons — shown in multi-doc / multi-window modes
 // (CSS-gated; hidden otherwise). All four route through the ctx
 // commands. The new-speech button uses ribbonContext directly
@@ -4471,6 +4482,7 @@ settings.subscribe((s) => {
   }
   applyNavPaneVisible(s.navPaneVisible);
   applyFormatNavPaneByType(s.formatNavPaneByType);
+  applyNavLongHeadings(s.navLongHeadings);
   // Body zoom is NOT re-applied on settings change — it's per-editor and
   // transient, and `defaultZoomPct` only governs what NEW editors open at,
   // never re-zooms an already-open one. Chrome scale stays a synced global.
