@@ -26,7 +26,7 @@ import { showToast } from '../toast.js';
 import { surfaceError } from '../error-surface.js';
 import { offerSharingSetup } from '../pairing/sharing-setup.js';
 import { promptForText, confirmDialog } from '../text-prompt.js';
-import { setCollabCopresenceProvider, setCollabCloseActions, setCollabHandoffProvider, setCollabSessionCountProvider, setCollabLiveRoomProbe, setCollabFocusChangeHandler, setCollabShareCodeGetter, setCollabInviteLinkGetter, setCollabViewCodeGetter, setCollabViewLinkGetter } from './collab-hooks.js';
+import { setCollabCopresenceProvider, setCollabCloseActions, setCollabHandoffProvider, setCollabSessionCountProvider, setCollabLiveRoomProbe, setCollabFocusChangeHandler, setCollabShareCodeGetter, setCollabRoleGetter, setCollabInviteLinkGetter, setCollabViewCodeGetter, setCollabViewLinkGetter } from './collab-hooks.js';
 import { getElectronHost } from '../host/index.js';
 import { ensureBakedRelay, relayClient, relayClientWithGuestPass, endRoomOnRelay } from './collab-relay.js';
 import { teamSessionsSupport, teamSessionsSupportWithin } from './team-sessions.js';
@@ -110,6 +110,7 @@ setCollabFocusChangeHandler(() => refreshChipForFocus());
 // code") keys off the FOCUSED doc's live session — an action, so it
 // uses actionSession(), never the display fallback (see above).
 setCollabShareCodeGetter(() => actionSession()?.shareCode ?? null);
+setCollabRoleGetter(() => actionSession()?.session.role ?? null);
 setCollabInviteLinkGetter(() => {
   const s = actionSession();
   if (!s) return null;
@@ -648,6 +649,38 @@ export async function endSessionFlow(deps: CollabUiDeps): Promise<void> {
   if (deps.refreshPluginsForUid) deps.refreshPluginsForUid(sess.ownerUid);
   else deps.refreshPlugins();
   showToast(isHost ? 'Session ended' : isSpectator ? 'Stopped watching' : 'Left the session');
+  deps.getView()?.focus();
+}
+
+/** A HOST steps out of the focused doc's session without ending it: the
+ *  room stays up for everyone else, this copy stays as it is, and the
+ *  host rejoins from the Sessions list (the same "keep it resumable"
+ *  path closing a co-edited document takes). The only other way a host
+ *  could leave was to end the session for everyone or close the
+ *  document. For a guest or spectator there is nothing to keep running
+ *  on their behalf, so this is the ordinary leave. */
+export async function leaveSessionKeepRunningFlow(deps: CollabUiDeps): Promise<void> {
+  const sess = sessionFor(deps.getOwnerUid?.());
+  if (!sess) {
+    showToast('No active session');
+    return;
+  }
+  if (sess.session.role !== 'host') return endSessionFlow(deps);
+  const choice = await confirmDialog(
+    'The session keeps running for everyone else, and this copy stays as it is now. ' +
+      'Rejoin from the Sessions list to keep editing with them.',
+    { title: 'Leave the session?', okLabel: 'Leave Session' },
+  );
+  if (!choice) return;
+  // False = the record that lets the host back in could not be verified
+  // on disk; the session was left live.
+  if (!(await closeKeepResumableSession(sess.ownerUid))) {
+    showToast("Couldn't save the session for rejoining, so you are still in it. Check disk space and try again.");
+    return;
+  }
+  if (deps.refreshPluginsForUid) deps.refreshPluginsForUid(sess.ownerUid);
+  else deps.refreshPlugins();
+  showToast('Left the session. It is still running for the others; rejoin from the Sessions list.');
   deps.getView()?.focus();
 }
 
