@@ -37,6 +37,7 @@ import { currentRelayInfo, minimumHint, onRelayInfoChanged } from './collab/rela
 import { initNameNudge } from './name-nudge.js';
 import { startTournamentModeWatch, tournamentModeOn } from './tournament-mode.js';
 import { liveSessionsAllWindows, startTimerQuietWatch, timerBusy } from './quiet-hours.js';
+import { mountModelUpdateChipsAfter } from './model-update-chip.js';
 import { mountTimerUI } from './timer-ui.js';
 import { initTimerAudio } from './timer-audio.js';
 import {
@@ -1188,6 +1189,7 @@ if (document.title === 'CardMirror') document.title = windowTitle(null);
       checkNow: () => void chipHost.triggerAutoUpdateCheck().catch(() => {}),
     });
   }
+  if (updateChipEl && chipHost) mountModelUpdateChipsAfter(updateChipEl);
 }
 // Once a day, a computer with no display name is asked for one.
 initNameNudge({
@@ -7982,6 +7984,7 @@ const homeCallbacks: HomeScreenCallbacks = {
   mountUpdateChip: (el) => {
     const chipHost = getElectronHost();
     if (chipHost) initUpdateChip(el, chipHost, { confirmRestart: confirmUpdateRestart });
+    if (chipHost) mountModelUpdateChipsAfter(el);
   },
   // Clean: Electron gets the folder-recursive modal; web cleans one file at a time.
   clean:
