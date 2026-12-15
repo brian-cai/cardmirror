@@ -121,6 +121,7 @@ export const IMPORTABLE_SETTING_KEYS: ReadonlySet<string> = new Set<string>([
   'styleAlignments', 'maxTextWidthPx', 'maxTextWidthAlign', 'displayColors', 'bodyFont', 'uiFont',
   'lineHeight', 'lineHeightCite', 'lineHeightTag', 'lineHeightAnalytic', 'lineHeightHeading',
   'lineHeightUndertag', 'ribbonTooltipMode', 'ribbonScale', 'showDropzonePill',
+  'showSearchPill', 'showCloudPill',
   'showQuickCardButtons', 'formattingPanelMode', 'formattingPanelPreview', 'showCharacterStyles',
   'commentsVisible', 'showCitePreview', 'flashcardDueDot',
   // Timer
@@ -1373,6 +1374,13 @@ export interface Settings {
    *  still work when hidden — the store and commands stay live, and the command
    *  bar still opens via its keyboard shortcut. */
   showQuickCardButtons: boolean;
+  /** The Search pill in the editor's bottom-right corner: one click opens
+   *  Search Everything. On by default. */
+  showSearchPill: boolean;
+  /** Whether the cloud pill shows for a file that is simply in a synced
+   *  folder ("Dropbox", "Google Drive"). Off by default. Its warning states
+   *  (changed on disk, conflicted copy) always show regardless. */
+  showCloudPill: boolean;
   /** Folders for the command-palette file search (the `f` prefix). Each is
    *  searched recursively for `.cmir`/`.docx` files on demand; folders that
    *  overlap are fine — a file found under more than one is searched once.
@@ -2253,6 +2261,8 @@ const DEFAULTS: Settings = {
   navTextScale: 100,
   showDropzonePill: false,
   showQuickCardButtons: false,
+  showSearchPill: true,
+  showCloudPill: false,
   fileSearchRoots: [],
   fileSearchExclusions: [],
   fileSearchHighestFolders: [],
@@ -4523,6 +4533,26 @@ const ALL_SETTING_METADATA: SettingMeta[] = [
     section: 'Insert surfaces',
   },
   {
+    key: 'showSearchPill',
+    label: 'Show Search pill',
+    description:
+      "A Search pill in the editor's bottom-right corner. Click it to search your files, commands, Quick Cards, settings and windows in one place — the same search Mod-Shift-Space opens. On by default.",
+    kind: 'toggle',
+    category: 'editing',
+    section: 'Insert surfaces',
+    aliases: ['search button', 'power search', 'search everything', 'command bar', 'command palette'],
+  },
+  {
+    key: 'showCloudPill',
+    label: 'Show cloud folder pill',
+    description:
+      "When on, a pill in the bottom-right corner names the cloud service (Dropbox, Google Drive, OneDrive, iCloud) for a document in a synced folder; click it to reveal the file. Off by default. Its warnings always show either way: when the file changes on disk under you (another device or a teammate saved it) and when you're editing a conflicted copy.",
+    kind: 'toggle',
+    category: 'editing',
+    section: 'Insert surfaces',
+    aliases: ['dropbox', 'google drive', 'onedrive', 'icloud', 'cloud pill', 'synced folder', 'changed on disk'],
+  },
+  {
     key: 'translationProvider',
     label: 'Translation',
     description:
@@ -5796,6 +5826,8 @@ function sanitize(s: Settings): Settings {
     navTextScale: sanitizeNavTextScale(s.navTextScale),
     showDropzonePill: s.showDropzonePill === true,
     showQuickCardButtons: s.showQuickCardButtons === true,
+    showSearchPill: s.showSearchPill === false ? false : true,
+    showCloudPill: s.showCloudPill === true,
     fileSearchRoots: sanitizeFileSearchRoots(s),
     fileSearchExclusions: sanitizeStringList(
       (s as { fileSearchExclusions?: unknown }).fileSearchExclusions,

@@ -545,6 +545,37 @@ interface PaletteResult {
 
 type Prefix = 'q' | 'd' | 'c' | 's' | 'f' | 'w' | null;
 
+/** The input's placeholder per scope, so the box says what it searches. */
+const SCOPE_PLACEHOLDER: Record<NonNullable<ScopeKey> | 'all', string> = {
+  all: 'Search files, commands, cards, settings…',
+  f: 'Search your files…',
+  '/': 'Browse your folders…',
+  c: 'Search commands…',
+  q: 'Search Quick Cards…',
+  s: 'Search settings…',
+  w: 'Switch to a window…',
+  d: 'Search the dropzone…',
+};
+
+/** A clickable scope chip: a letter prefix, `/` (folder browse) or null (All). */
+type ScopeKey = Prefix | '/';
+
+/** The chips, in the same order as the typed-prefix hint they replace.
+ *  Desktop-only and dropzone-gated sources only appear when available. */
+function scopeChips(): { key: ScopeKey; label: string }[] {
+  const electron = !!getElectronHost();
+  return [
+    { key: null, label: 'All' },
+    { key: 'f', label: 'Files' },
+    ...(electron ? [{ key: '/' as const, label: 'Folders' }] : []),
+    { key: 'c', label: 'Commands' },
+    { key: 'q', label: 'Cards' },
+    { key: 's', label: 'Settings' },
+    ...(electron ? [{ key: 'w' as const, label: 'Windows' }] : []),
+    ...(dropzoneOn() ? [{ key: 'd' as const, label: 'Dropzone' }] : []),
+  ];
+}
+
 function activeTagSet(): Set<string> {
   return new Set(settings.get('quickCardActiveTags').map(normalizeTag));
 }
@@ -1137,6 +1168,7 @@ class QuickCardSearchUI {
   private browseNoticeEl!: HTMLDivElement;
   private tagFilterEl!: HTMLDivElement;
   private hintsEl!: HTMLDivElement;
+  private scopesEl!: HTMLDivElement;
   private unsubscribe: (() => void) | null = null;
   private view: EditorView | null = null;
   private paneEl: HTMLElement | null = null;
@@ -1296,6 +1328,7 @@ class QuickCardSearchUI {
       <div class="pmd-qcs-browse-notice" hidden></div>
       <div class="pmd-qcs-results" role="listbox"></div>
       <div class="pmd-qcs-tagfilter" hidden></div>
+      <div class="pmd-qcs-scopes" role="toolbar" aria-label="Search in"></div>
       <input class="pmd-qcs-input" type="text" spellcheck="false" ${AUTOFILL_IGNORE_ATTRS}
              placeholder="${SEARCH_PLACEHOLDER}" aria-label="Search" />
       <div class="pmd-qcs-hints"></div>`;
@@ -1316,6 +1349,9 @@ class QuickCardSearchUI {
     this.tagFilterEl = root.querySelector('.pmd-qcs-tagfilter')!;
     this.input = root.querySelector('.pmd-qcs-input')!;
     this.hintsEl = root.querySelector('.pmd-qcs-hints')!;
+    this.scopesEl = root.querySelector('.pmd-qcs-scopes')!;
+    // Keep focus in the input when a scope chip is clicked.
+    this.scopesEl.addEventListener('mousedown', (e) => e.preventDefault());
 
     document.body.appendChild(root);
     this.reposition();
@@ -1631,9 +1667,7 @@ class QuickCardSearchUI {
       // No prefix, nothing typed — don't preview anything. The `d
       // dropzone` hint only shows when the dropzone is on.
       this.results = [];
-      this.emptyText = `Type to search everything · / browse · c commands${
-        dropzoneOn() ? ' · d dropzone' : ''
-      } · f files · q cards · s settings${getElectronHost() ? ' · w windows' : ''}`;
+      this.emptyText = 'Type to search everything, or click a category below.';
     } else {
       // No prefix — search everything. Files (by filename) join the
       // other sources; the ranked rows come from the file-index service
@@ -2481,8 +2515,59 @@ class QuickCardSearchUI {
     );
   }
 
+  /** The scope the bar is on: a letter prefix, `/` for folder browse
+   *  (either browse prefix), or null for everything. */
+  private currentScope(): ScopeKey {
+    const browse = parseBrowsePrefix(this.input.value);
+    if (browse && browse !== 'pending') return '/';
+    return this.prefixOf(this.input.value).prefix;
+  }
+
+  /** Switch scope by click: rewrite the bar to `<prefix> <query>` keeping
+   *  whatever was typed after the old prefix, then search. Same result as
+   *  typing the prefix, so the typed shortcuts keep working unchanged. */
+  private setScope(key: ScopeKey): void {
+    const raw = this.input.value;
+    const browse = parseBrowsePrefix(raw);
+    const query =
+      browse === 'pending' ? '' : browse ? browse.query : this.prefixOf(raw).query;
+    this.input.value = key ? `${key} ${query}` : query;
+    this.input.focus();
+    const end = this.input.value.length;
+    this.input.setSelectionRange(end, end);
+    this.runSearch();
+  }
+
+  /** Clickable category chips above the input — the click equivalent of
+   *  the typed prefixes. Hidden inside a file and in pick-a-file mode,
+   *  where the prefixes don't apply. */
+  private renderScopes(): void {
+    const show = !this.inFile && !this.pickFileOnly;
+    this.scopesEl.hidden = !show;
+    if (!show) return;
+    const active = this.currentScope();
+    // Say in the box itself what is being searched.
+    this.input.placeholder = SCOPE_PLACEHOLDER[active ?? 'all'];
+    this.scopesEl.replaceChildren(
+      ...scopeChips().map(({ key, label }) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'pmd-qcs-scope';
+        b.textContent = label;
+        const on = key === active;
+        b.classList.toggle('pmd-qcs-scope-active', on);
+        b.setAttribute('aria-pressed', String(on));
+        b.title = key ? `${label} — or type "${key} "` : 'Search everything';
+        // Clicking the active chip again goes back to everything.
+        b.addEventListener('click', () => this.setScope(on ? null : key));
+        return b;
+      }),
+    );
+  }
+
   private renderResults(): void {
     this.renderHints();
+    this.renderScopes();
     this.renderBrowseChrome();
     this.resultsEl.innerHTML = '';
     this.rowEls = [];

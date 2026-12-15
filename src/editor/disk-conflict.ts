@@ -227,17 +227,19 @@ function render(): void {
   const { handle, name } = badgeDeps.getActive();
   lastRenderedHandle = handle;
   const info = handle ? byHandle.get(handle) : null;
-  if (!info || info.state === 'local') {
+  // A plain "in Dropbox" pill is opt-in (showCloudPill); the warning
+  // states (changed on disk, conflicted copy) always show.
+  if (!info || info.state === 'local' || (info.state === 'synced' && !settings.get('showCloudPill'))) {
     badgeEl.hidden = true;
     badgeEl.removeAttribute('data-state');
-    document.documentElement.classList.remove('pmd-disk-pill-active');
+    syncRightTrayActive();
     stopClock();
     return;
   }
   const provider = info.provider ? PROVIDER_LABEL[info.provider] : 'a synced folder';
   badgeEl.hidden = false;
   badgeEl.setAttribute('data-state', info.state);
-  document.documentElement.classList.add('pmd-disk-pill-active');
+  syncRightTrayActive();
   let label = '';
   let title = '';
   if (info.state === 'synced') {
@@ -267,6 +269,18 @@ function render(): void {
  *  cover that too, so clicking into a pane in read mode, or any
  *  pane with the timer popped out, kept the previous document's pill
  *  (field report 2026-09-09, three-pane). */
+/** The bottom-right tray, for other pills that share it (the Search pill). */
+export function rightTray(): HTMLElement | null {
+  return trayEl;
+}
+
+/** Give the editor its bottom runway while ANY pill in the right tray shows
+ *  (the cloud pill, the Search pill). */
+export function syncRightTrayActive(): void {
+  const any = !!trayEl && [...trayEl.children].some((c) => !(c as HTMLElement).hidden);
+  document.documentElement.classList.toggle('pmd-disk-pill-active', any);
+}
+
 export function refreshDiskBadge(): void {
   if (!badgeEl || !badgeDeps) return;
   if (badgeDeps.isSuppressed() && badgeDeps.getActive().handle === lastRenderedHandle) return;

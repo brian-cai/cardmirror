@@ -913,11 +913,11 @@ Mouse selection mirrors Word too:
 
 ### Files in Dropbox and other shared folders
 
-A document that lives in a Dropbox, OneDrive, Google Drive or iCloud
-folder shows a **cloud pill** in the bottom-right corner of the editor,
-the mirror of the Send and Receive pills on the left, labelled with the
-service's name. It means CardMirror is watching the file on disk, as of
-the last sync. If the file changes underneath you, because a teammate
+CardMirror watches a document that lives in a Dropbox, OneDrive, Google
+Drive or iCloud folder. A **cloud pill** labelled with the service's
+name can sit in the bottom-right corner of the editor, beside the Search
+pill; it is off by default (turn it on with **Settings → Editing → Show
+cloud folder pill**). Its warnings show either way. If the file changes underneath you, because a teammate
 saved it on another machine, the pill turns amber and says how long
 ago. Nothing pops up, so a conflict never interrupts a speech; the pill
 waits until read mode and the timer pop-out are off.
@@ -1042,14 +1042,19 @@ it off may help.
 
 A single floating box that searches across everything CardMirror knows
 about — your Quick Cards, the dropzone, every command, every setting, and
-your files — and acts on what you pick. It opens centered over the active
-pane with results listed above the bar; **↑/↓** move the selection,
-**Enter** activates it, and **Esc** closes.
+your files — and acts on what you pick. Open it with **Mod-Shift-Space** or
+by clicking the **Search** pill in the editor's bottom-right corner (hide
+the pill under **Settings → Editing → Show Search pill**). It opens centered
+over the active pane with results listed above the bar; **↑/↓** move the
+selection, **Enter** activates it, and **Esc** closes.
 
 By default it searches **everything at once**: as you type it blends matches
-from all the sources below. To narrow to one source, start your query with
-its **one-letter prefix** followed by a space. With a prefix and no query,
-you *browse* that whole source.
+from all the sources below. To narrow to one source, click its chip in the
+row above the box (**Files**, **Folders**, **Commands**, **Cards**,
+**Settings**, **Windows**, **Dropzone**; **All** or the active chip goes
+back to everything), or type its **one-letter prefix** followed by a space;
+the chips and the box's placeholder always show which one you're in. With
+a source picked and no query, you *browse* that whole source.
 
 | Prefix | Searches | Enter |
 |--------|----------|-------|

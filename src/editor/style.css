@@ -11376,6 +11376,35 @@ body.pmd-recovery-active.pmd-multi-doc #app {
   border-bottom: 1px solid var(--pmd-c-divider-faint);
   padding: 0.4rem;
 }
+.pmd-qcs-scopes {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  padding: 0.4rem 0.6rem 0;
+}
+.pmd-qcs-scopes[hidden] {
+  display: none;
+}
+.pmd-qcs-scope {
+  font: inherit;
+  font-size: 0.75rem;
+  padding: 0.15rem 0.6rem;
+  border: 1px solid var(--pmd-c-border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--pmd-c-text-secondary);
+  cursor: pointer;
+}
+.pmd-qcs-scope:hover {
+  color: var(--pmd-c-text);
+  border-color: var(--pmd-c-text-muted);
+}
+.pmd-qcs-scope-active,
+.pmd-qcs-scope-active:hover {
+  background: var(--pmd-c-accent);
+  border-color: var(--pmd-c-accent);
+  color: #fff;
+}
 
 /* Shared tag-picker (inline filter + ribbon dropdown). */
 .pmd-qctags-popover {

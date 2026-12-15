@@ -43,8 +43,14 @@ function badge(over: Partial<DiskBadgeDeps> & { handle?: string | null; suppress
   return { el, setHandle: (h: string | null) => (handle = h) };
 }
 
-beforeEach(() => __resetDiskConflictForTests());
+// Most cases here exercise the plain "synced" pill, which is opt-in
+// (showCloudPill, off by default); the default is covered on its own below.
+beforeEach(() => {
+  __resetDiskConflictForTests();
+  settings.set('showCloudPill', true);
+});
 afterEach(() => {
+  settings.set('showCloudPill', false);
   __resetDiskConflictForTests();
   document.body.innerHTML = '';
 });
@@ -133,6 +139,18 @@ describe('badge', () => {
     refreshDiskBadge();
     expect(el.hidden).toBe(true);
     expect(document.documentElement.classList.contains('pmd-disk-pill-active')).toBe(false);
+  });
+
+  it('by default (showCloudPill off) hides the plain synced pill but still shows the warnings', () => {
+    settings.set('showCloudPill', false);
+    const { el } = badge();
+    noteDocRegistered(A, 'fresh', 'dropbox');
+    expect(el.hidden).toBe(true);
+    expect(document.documentElement.classList.contains('pmd-disk-pill-active')).toBe(false);
+    noteDiskChanged(A, Date.now() - 120_000);
+    expect(el.hidden).toBe(false);
+    expect(el.getAttribute('data-state')).toBe('changed');
+    expect(document.documentElement.classList.contains('pmd-disk-pill-active')).toBe(true);
   });
 
   it('is frozen while suppressed (read mode / timer pop-out) and catches up afterwards', () => {

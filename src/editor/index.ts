@@ -335,6 +335,8 @@ import {
 } from './journal-staleness.js';
 import {
   installDiskBadge,
+  rightTray,
+  syncRightTrayActive,
   refreshDiskBadge,
   noteDocRegistered,
   noteDiskChanged,
@@ -3235,6 +3237,13 @@ for (const btn of [qcSearchBtn, qcTagPickerBtn, qcManageBtn, qcAddBtn]) {
 qcAddBtn?.addEventListener('click', () => runRibbon('addQuickCard'));
 // Search is view-less — call ctx directly so it opens even with no doc.
 qcSearchBtn?.addEventListener('click', () => ribbonContext.openQuickCardSearch());
+if (qcSearchBtn) {
+  registerRibbonTooltip({
+    el: qcSearchBtn,
+    commandId: 'openQuickCardSearch',
+    label: 'Search everything: files, commands, cards, settings',
+  });
+}
 qcTagPickerBtn?.addEventListener('click', () => {
   if (qcTagPickerBtn) openQuickCardTagPicker(qcTagPickerBtn);
 });
@@ -4358,7 +4367,12 @@ let lastNumberingDisplay = numberingDisplaySig();
  *  subscriber AND once at boot — `settings.subscribe` does NOT fire on
  *  registration, so without the boot call the default-hidden state wouldn't take
  *  effect until the setting was next changed. */
+/** The Search pill (see `installSearchPill`); declared up here because
+ *  `applyPillVisibility` runs at boot before that function's block. */
+let searchPillEl: HTMLElement | null = null;
 function applyPillVisibility(): void {
+  applySearchPillVisibility();
+  refreshDiskBadge(); // showCloudPill may have flipped
   document.documentElement.classList.toggle(
     'pmd-dropzone-pill-hidden',
     !settings.get('showDropzonePill'),
@@ -5940,7 +5954,7 @@ function makeStarterDoc(): PMNode {
     // Section 5: Search Everything (power search)
     n['hat']!.create({ id: newHeadingId() }, schema.text('5. Search Everything')),
     paraText(
-      'Mod-Shift-Space opens one search box for everything: your files, commands, settings, Quick Cards and other windows. Type to search all of them at once, or start with a letter and a space to search just one kind:',
+      'Mod-Shift-Space (or the Search pill in the bottom-right corner) opens one search box for everything: your files, commands, settings, Quick Cards and other windows. Type to search all of them at once, click a category above the box (Files, Commands, Cards, Settings…), or start with a letter and a space to search just one kind:',
     ),
     blank(),
     paraIndented('f = your files (Enter opens one; Tab looks inside it to insert a card)'),
@@ -9565,6 +9579,48 @@ async function reloadActiveFromDisk(handle: string): Promise<void> {
   }
 }
 
+/** The Search pill: the rightmost pill in the bottom-right tray, a one-click
+ *  way into Search Everything (the palette otherwise opens only by
+ *  Mod-Shift-Space or the off-by-default Quick Cards ribbon cluster).
+ *  Hidden by the `showSearchPill` setting. */
+function installSearchPill(): void {
+  const tray = rightTray();
+  if (!tray || searchPillEl) return;
+  const root = document.createElement('div');
+  root.className = 'pmd-pill pmd-search-pill';
+  const bar = document.createElement('div');
+  bar.className = 'pmd-pill-bar';
+  bar.setAttribute('role', 'button');
+  bar.tabIndex = 0;
+  bar.innerHTML =
+    '<span class="pmd-pill-icon" aria-hidden="true"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" ' +
+    'stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' +
+    '<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/></svg></span>' +
+    '<span class="pmd-pill-label">Search</span>';
+  bar.setAttribute('aria-label', 'Search files, commands, cards, settings');
+  bar.addEventListener('mousedown', (e) => e.preventDefault()); // keep the editor's focus
+  bar.addEventListener('click', () => ribbonContext.openQuickCardSearch());
+  bar.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault();
+      ribbonContext.openQuickCardSearch();
+    }
+  });
+  registerRibbonTooltip({
+    el: bar,
+    commandId: 'openQuickCardSearch',
+    label: 'Search files, commands, cards, settings',
+  });
+  root.appendChild(bar);
+  tray.appendChild(root);
+  searchPillEl = root;
+  applySearchPillVisibility();
+}
+function applySearchPillVisibility(): void {
+  if (searchPillEl) searchPillEl.hidden = !settings.get('showSearchPill');
+  syncRightTrayActive();
+}
+
 let diskBadgeInstalled = false;
 /** Create the cloud pill (bottom-right tray, the mirror of the Send /
  *  Receive tray) and wire main's disk-changed pushes. Idempotent. Waits
@@ -9588,6 +9644,7 @@ function ensureDiskBadge(): void {
     overwrite: () => saveActiveForcingDisk(),
     openOriginal: (original) => openFileByPath(original, original.split(/[\\/]/u).pop() ?? original),
   });
+  installSearchPill();
   getElectronHost()?.onDiskChanged(({ path }) => noteDiskChanged(path));
   getElectronHost()?.onReopenRequested?.(({ path, changed, fromSelf }) => void onReopenRequested(path, changed, fromSelf));
   installWindowSleepClient();
