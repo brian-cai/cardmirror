@@ -11813,9 +11813,13 @@ async function runStartupReopenThenRecovery(): Promise<void> {
     // Only journals NEWER than their file reopen in its place; a stale one
     // (the file was saved after it) must not put old text back over newer
     // work — it goes to Recover drafts, where Save asks first.
-    const attached = await journalsToReopen(entries, async (handle) =>
-      (await host.statFile(handle))?.mtimeMs ?? null,
-    );
+    // The file must still be readable (as before) and its mtime is the
+    // staleness baseline.
+    const attached = await journalsToReopen(entries, async (handle) => {
+      const onDisk = await electron.readFileAtPath(handle).catch(() => null);
+      if (!onDisk) return null;
+      return (await host.statFile(handle))?.mtimeMs ?? null;
+    });
     if (attached.length > 0) {
       // A crash draft reopened on its own is still a recovered draft: it
       // carries the same mark the recovery sidebar gives it, so autosave
