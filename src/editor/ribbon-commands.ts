@@ -4582,6 +4582,7 @@ export type RibbonCommandId =
   | 'highlightToShading'
   | 'shadingToHighlight'
   | 'standardizeHighlight'
+  | 'standardizeHighlightCard'
   | 'standardizeShading'
   | 'standardizeHighlightExcept'
   | 'standardizeShadingExcept'
@@ -4851,6 +4852,7 @@ export const RIBBON_COMMAND_IDS: RibbonCommandId[] = [
   'highlightToShading',
   'shadingToHighlight',
   'standardizeHighlight',
+  'standardizeHighlightCard',
   'standardizeShading',
   'standardizeHighlightExcept',
   'standardizeShadingExcept',
@@ -5065,6 +5067,7 @@ export const RIBBON_COMMAND_LABELS: Record<RibbonCommandId, string> = {
   highlightToShading: 'Highlight to Background',
   shadingToHighlight: 'Background to Highlight',
   standardizeHighlight: 'Standardize Highlighting',
+  standardizeHighlightCard: 'Standardize Highlighting (Card)',
   standardizeShading: 'Standardize Background Color',
   standardizeHighlightExcept: 'Standardize Highlighting (with Exception)',
   standardizeShadingExcept: 'Standardize Background Color (with Exception)',
@@ -5284,6 +5287,7 @@ export const RIBBON_COMMAND_ALIASES: Partial<Record<RibbonCommandId, readonly st
   // vague / Word-flavored labels
   clearToNormal: ['clear formatting', 'remove formatting', 'clear to normal'],
   lockHighlighting: ['lock highlights', 'grey highlights', 'gray highlights', 'rehighlight'],
+  standardizeHighlightCard: ['standardize card', 'recolor card highlighting', 'change card highlight color'],
   standardizeHighlightExcept: ['standardize except', 'standardize highlighting except', 'exception highlight'],
   standardizeShadingExcept: ['standardize background except', 'standardize shading except', 'exception shading'],
   regrow: ['unshrink', 'regrow', 'restore text size', 'unshrink card text'],
@@ -5467,6 +5471,7 @@ export const DEFAULT_RIBBON_KEYS: Record<RibbonCommandId, string | string[]> = {
   highlightToShading: '',
   shadingToHighlight: '',
   standardizeHighlight: '',
+  standardizeHighlightCard: '',
   standardizeShading: '',
   standardizeHighlightExcept: '',
   standardizeShadingExcept: '',
@@ -6220,6 +6225,21 @@ function commandFor(id: RibbonCommandId, ctx: RibbonContext): Command {
           ctx.highlightColor,
           state.selection.empty ? 'document' : 'selection',
         )(state, dispatch, view);
+    case 'standardizeHighlightCard':
+      // Card-menu variant: the selection when there is one, otherwise
+      // the card (heading + subtree) under the cursor — never the whole
+      // doc. Selects the card first (same bounds as Alt-A) so the
+      // change is visible and Undo restores exactly that span.
+      return (state, dispatch, view) => {
+        if (!dispatch || !view) return true;
+        if (state.selection.empty) ctx.selectCurrentHeading();
+        if (view.state.selection.empty) return false;
+        return uniHighlight(ctx.highlightColor, 'selection')(
+          view.state,
+          view.dispatch.bind(view),
+          view,
+        );
+      };
     case 'standardizeShading':
       return (state, dispatch, view) =>
         uniShade(
