@@ -3140,6 +3140,11 @@ if (cardMenuBtn) {
         title: 'Highlighting',
         items: [
           {
+            label: 'Standardize Highlighting',
+            commandId: 'standardizeHighlightCard',
+            run: () => runRibbon('standardizeHighlightCard'),
+          },
+          {
             label: 'Lock Highlighting',
             commandId: 'lockHighlighting',
             run: () => runRibbon('lockHighlighting'),

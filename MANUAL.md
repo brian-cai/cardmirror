@@ -725,10 +725,14 @@ mass destruction" and all three commands mark exactly those letters,
 reading "WMD" instead of the default "womd". Applies whenever the
 selection is exactly that phrase (case-insensitive).
 
-For cleanup, the Card/Doc menus include **Standardize Highlighting** (and
-background) to convert every color in scope to your active one (with the
+For cleanup, the Doc menu has **Standardize Highlighting** (and
+background) to convert every color in scope (your selection, or the
+whole document when nothing is selected) to your active one; with the
 "no color" pen active, they remove every highlight or background in
-scope), and converters between highlight and background.
+scope. The Card menu has its own **Standardize Highlighting**, which
+works on the card under the cursor (or the selection) and never the
+whole document. Both menus also have converters between highlight and
+background.
 
 Each standardize command also has a **(with Exception)** variant in the
 Doc menu that works the same way but leaves one color of your choice

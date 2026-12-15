@@ -150,6 +150,7 @@ export const RIBBON_GROUPS: RibbonGroup[] = [
     title: 'Highlight tools',
     commands: [
       'standardizeHighlight',
+      'standardizeHighlightCard',
       'standardizeShading',
       'standardizeHighlightExcept',
       'standardizeShadingExcept',
