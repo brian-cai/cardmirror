@@ -43,6 +43,7 @@ import {
   session,
   nativeImage,
   net,
+  nativeTheme,
 } from 'electron';
 import { decideNavigation, decideWindowOpen } from './navigation-guard.js';
 import { existsSync } from 'node:fs';
@@ -115,6 +116,7 @@ import {
   type TrustedUpdateKey,
 } from './update-signature.js';
 import { TRUSTED_UPDATE_KEYS } from './update-keys.js';
+import { readSystemTitleBar, writeSystemTitleBar } from './title-bar-pref.js';
 import { installMacAccessibilitySuppression } from './ax-suppress-mac.js';
 import { assistiveProcessesIn, describeAxState } from './ax-diagnostics.js';
 import { resolveCmirCandidates, isWithin } from './transclusion-path.js';
@@ -920,6 +922,29 @@ function finishWake(win: BrowserWindow, entry: SleepEntry): void {
   }
 }
 
+/** Whether document windows drop the system title bar for the app's
+ *  own strip (title-bar.ts in the renderer). Linux keeps the system
+ *  one: its height and its buttons vary by window manager. */
+const CUSTOM_TITLE_BAR = process.platform === 'darwin' || process.platform === 'win32';
+
+/** Whether the next window gets the app's own title strip: the
+ *  platform supports it and the user has not asked for the system
+ *  title bar (the `systemTitleBar` setting, see title-bar-pref.ts). */
+function useCustomTitleBar(): boolean {
+  return CUSTOM_TITLE_BAR && !readSystemTitleBar(app.getPath('userData'));
+}
+
+/** Colors for the Windows window buttons until the page sends the
+ *  theme's (`host:set-title-bar-overlay`): the default chrome surface
+ *  and text for the system's light or dark mode. The box behind the
+ *  buttons is transparent (the `00` alpha) so the page's title strip
+ *  shows through; see `titleBarOverlayColors` in the renderer. */
+function defaultTitleBarOverlay(): { color: string; symbolColor: string } {
+  return nativeTheme.shouldUseDarkColors
+    ? { color: '#26262600', symbolColor: '#e6e6e6' }
+    : { color: '#f3f3f300', symbolColor: '#222222' };
+}
+
 function createWindow(initialDoc?: InitialDocPayload): BrowserWindow {
   // Open filling the usable area (minus menu bar / Dock / taskbar) of the
   // display the pointer is on, rather than a fixed 1400×900 that leaves
@@ -942,6 +967,16 @@ function createWindow(initialDoc?: InitialDocPayload): BrowserWindow {
     : { x: workArea.x, y: workArea.y, width: workArea.width, height: workArea.height };
   const win = new BrowserWindow({
     ...normal,
+    // No system title bar, but the system window buttons stay, in
+    // their usual place. `titleBarOverlay` exposes their bounds to the
+    // page (the `titlebar-area-*` CSS environment values) and, on
+    // Windows, is what draws them over it.
+    ...(useCustomTitleBar()
+      ? {
+          titleBarStyle: 'hidden' as const,
+          titleBarOverlay: process.platform === 'win32' ? defaultTitleBarOverlay() : true,
+        }
+      : {}),
     // Explicit 0×0 minimum: Electron + Chromium will otherwise
     // advertise its own default minimum to the WM (~800×600 on some
     // Linux compositors). Pinning both to 0 advertises "no minimum"
@@ -1137,6 +1172,13 @@ function createWindow(initialDoc?: InitialDocPayload): BrowserWindow {
     const entry = sleepState.get(win.id);
     if (entry) entry.lastActiveAt = Date.now();
   });
+  // The page hides its title strip in full screen, as the system
+  // title bar would be.
+  const sendFullScreen = (fullScreen: boolean): void => {
+    if (!win.isDestroyed()) win.webContents.send('host:full-screen-changed', fullScreen);
+  };
+  win.on('enter-full-screen', () => sendFullScreen(true));
+  win.on('leave-full-screen', () => sendFullScreen(false));
   // Intercept user-initiated close (X button, Cmd-W, etc.) so the
   // renderer can prompt for unsaved-doc handling. The renderer
   // responds by either calling `host:close-self` (which adds the
@@ -3181,6 +3223,37 @@ ipcMain.handle(
     });
   },
 );
+
+ipcMain.handle('host:set-system-title-bar', (_event, on: unknown) => {
+  writeSystemTitleBar(app.getPath('userData'), on === true);
+});
+
+ipcMain.handle('host:is-full-screen', (event) => {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  return !!win && !win.isDestroyed() && win.isFullScreen();
+});
+
+/** A CSS color as the renderer sends it: hex, or rgb()/rgba(). */
+const TITLE_BAR_COLOR_RE = /^(#[0-9a-fA-F]{3,8}|rgba?\([\d\s.,%]+\))$/;
+
+/** Windows: recolor the system window buttons to match the page's
+ *  theme. They are drawn in a box over the right end of the page's
+ *  title strip. No-op elsewhere: macOS draws its buttons with no box,
+ *  and Linux keeps the system title bar. */
+ipcMain.handle('host:set-title-bar-overlay', (event, raw: unknown) => {
+  if (process.platform !== 'win32') return;
+  const win = BrowserWindow.fromWebContents(event.sender);
+  if (!win || win.isDestroyed()) return;
+  const { color, symbolColor } = (raw ?? {}) as { color?: unknown; symbolColor?: unknown };
+  if (typeof color !== 'string' || typeof symbolColor !== 'string') return;
+  if (color.length > 40 || symbolColor.length > 40) return;
+  if (!TITLE_BAR_COLOR_RE.test(color) || !TITLE_BAR_COLOR_RE.test(symbolColor)) return;
+  try {
+    win.setTitleBarOverlay({ color, symbolColor });
+  } catch {
+    /* a window without the overlay (the timer pop-out) has nothing to recolor */
+  }
+});
 
 /** macOS title-bar proxy icon: the renderer pushes the focused doc's
  *  on-disk path (or null for untitled / no doc). With a represented

@@ -4,7 +4,7 @@
  * Real layout, so these run in a browser (Electron in CI), not jsdom. The
  * rules are about what a user can and can't reach, not about pixels:
  *
- *  - off-screen:      the dialog's box leaves the window.
+ *  - off-screen:      the dialog's box leaves the window, or goes under the title strip.
  *  - unreachable:     a button / field is outside the window and no scroll
  *                     area (that is itself on screen) can bring it into view.
  *  - cut-off:         a box clips content (overflow hidden) that holds a
@@ -65,10 +65,12 @@ export function checkDialog(dialog: HTMLElement): Violation[] {
   const out: Violation[] = [];
   const vw = document.documentElement.clientWidth;
   const vh = document.documentElement.clientHeight;
+  // The app's own title strip covers the top of the window and takes its clicks.
+  const vt = document.getElementById('title-bar')?.offsetHeight ?? 0;
   const d = dialog.getBoundingClientRect();
   const name = describe(dialog);
 
-  if (d.top < -TOL || d.left < -TOL || d.bottom > vh + TOL || d.right > vw + TOL) {
+  if (d.top < vt - TOL || d.left < -TOL || d.bottom > vh + TOL || d.right > vw + TOL) {
     out.push({
       rule: 'off-screen',
       element: name,
@@ -104,7 +106,7 @@ export function checkDialog(dialog: HTMLElement): Violation[] {
     if (r.width === 0 && r.height === 0) continue;
     const stop = dialog.parentElement ?? dialog;
     // Up/down: on screen, or inside a scroll area that is itself on screen.
-    if (r.bottom > vh + TOL || r.top < -TOL) {
+    if (r.bottom > vh + TOL || r.top < vt - TOL) {
       const s = scrollerBetween(c, stop, 'y');
       if (!s) {
         out.push({ rule: 'unreachable', element: describe(c), detail: `at ${box(r)}, window ${vw}×${vh}, and nothing scrolls to it` });
@@ -115,7 +117,7 @@ export function checkDialog(dialog: HTMLElement): Violation[] {
         let onScreen = false;
         while (area && !onScreen) {
           const ar = area.getBoundingClientRect();
-          onScreen = ar.bottom <= vh + TOL && ar.top >= -TOL;
+          onScreen = ar.bottom <= vh + TOL && ar.top >= vt - TOL;
           if (!onScreen) area = scrollerBetween(area, stop, 'y');
         }
         if (!onScreen) {

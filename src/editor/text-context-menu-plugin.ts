@@ -32,6 +32,7 @@ import { getElectronHost } from './host/index.js';
 import { registerOpenContextMenu, clearOpenContextMenu } from './context-menu-registry.js';
 import { formatKeyForDisplay } from './ribbon-commands.js';
 import { isRightClickContextMenu } from './context-menu-gate.js';
+import { titleBarInset } from './title-bar.js';
 
 export const textContextMenuPlugin: Plugin = new Plugin({
   props: {
@@ -118,7 +119,7 @@ function showTextContextMenu(x: number, y: number, view: EditorView): void {
   const maxX = window.innerWidth - rect.width - 4;
   const maxY = window.innerHeight - rect.height - 4;
   menu.style.left = `${Math.min(x, Math.max(0, maxX))}px`;
-  menu.style.top = `${Math.min(y, Math.max(0, maxY))}px`;
+  menu.style.top = `${Math.max(titleBarInset(), Math.min(y, maxY))}px`;
 
   openMenuEl = menu;
   registerOpenContextMenu(closeTextContextMenu);

@@ -1,6 +1,6 @@
 /** Window sleep policy (apps/desktop/src/window-sleep.ts). */
 import { describe, it, expect } from 'vitest';
-import { pickWindowsToSleep, sanitizeSleepMinutes, type SleepCandidate } from '../../apps/desktop/src/window-sleep.js';
+import { pickWindowsToSleep, sanitizeSleepMinutes, sleepPageHtml, type SleepCandidate } from '../../apps/desktop/src/window-sleep.js';
 
 const MIN = 60_000;
 const now = 10_000 * MIN;
@@ -43,5 +43,16 @@ describe('sanitizeSleepMinutes', () => {
     expect(sanitizeSleepMinutes(-3)).toBe(0);
     expect(sanitizeSleepMinutes(99999)).toBe(1440);
     expect(sanitizeSleepMinutes('x')).toBe(15);
+  });
+});
+
+describe('sleepPageHtml', () => {
+  it('can still be dragged by the top in a window without the system title bar', () => {
+    const html = sleepPageHtml('1NC.docx', '');
+    expect(html).toMatch(/#drag \{[^}]*height: env\(titlebar-area-height, 0px\); -webkit-app-region: drag/);
+    expect(html).toContain('<div id="drag"></div>');
+  });
+  it('escapes the title', () => {
+    expect(sleepPageHtml('<b>x</b>', '')).toContain('<title>&lt;b&gt;x&lt;/b&gt;</title>');
   });
 });

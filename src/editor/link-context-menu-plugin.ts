@@ -21,6 +21,7 @@ import { showToast } from './toast.js';
 import { writeClipboardText } from './clipboard-write.js';
 import { getElectronHost } from './host/index.js';
 import { isRightClickContextMenu } from './context-menu-gate.js';
+import { titleBarInset } from './title-bar.js';
 
 export const linkContextMenuPlugin: Plugin = new Plugin({
   props: {
@@ -182,7 +183,7 @@ function showLinkContextMenu(
   const maxX = window.innerWidth - rect.width - 4;
   const maxY = window.innerHeight - rect.height - 4;
   menu.style.left = `${Math.min(x, Math.max(0, maxX))}px`;
-  menu.style.top = `${Math.min(y, Math.max(0, maxY))}px`;
+  menu.style.top = `${Math.max(titleBarInset(), Math.min(y, maxY))}px`;
 
   openMenuEl = menu;
   setTimeout(() => {

@@ -41,6 +41,7 @@ import {
   RIBBON_COMMAND_LABELS,
   type AnyCommandId,
 } from './ribbon-commands.js';
+import { titleBarInset } from './title-bar.js';
 
 export interface RibbonTooltipTarget {
   el: HTMLElement;
@@ -177,7 +178,7 @@ function positionTip(target: HTMLElement, tip: HTMLDivElement): void {
   if (top + box.height > window.innerHeight - margin) {
     top = r.top - gap - box.height; // flip above when no room below
   }
-  top = Math.max(margin, top);
+  top = Math.max(margin + titleBarInset(), top);
   tip.style.left = `${Math.round(left)}px`;
   tip.style.top = `${Math.round(top)}px`;
 }

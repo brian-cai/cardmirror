@@ -20,6 +20,7 @@ import { settings } from './settings.js';
 import { showToast } from './toast.js';
 import { registerOpenContextMenu, clearOpenContextMenu } from './context-menu-registry.js';
 import { isRightClickContextMenu } from './context-menu-gate.js';
+import { titleBarInset } from './title-bar.js';
 
 const key = new PluginKey<DecorationSet>('viewportSpellcheck');
 
@@ -383,7 +384,7 @@ function showSpellMenu(
   const maxX = window.innerWidth - rect.width - 4;
   const maxY = window.innerHeight - rect.height - 4;
   menu.style.left = `${Math.min(x, Math.max(0, maxX))}px`;
-  menu.style.top = `${Math.min(y, Math.max(0, maxY))}px`;
+  menu.style.top = `${Math.max(titleBarInset(), Math.min(y, maxY))}px`;
 
   openSpellMenuEl = menu;
   registerOpenContextMenu(closeSpellMenu);

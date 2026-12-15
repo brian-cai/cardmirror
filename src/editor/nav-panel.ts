@@ -88,6 +88,7 @@ import { isMobileShellActive } from './mobile-plugin.js';
 import { createNumberGlyph, numberingDisplaySig } from './numbering-plugin.js';
 import { computeNumbering, type NumberLabel } from './numbering.js';
 import { isRightClickContextMenu } from './context-menu-gate.js';
+import { titleBarInset } from './title-bar.js';
 
 /** Minimum nav-pane width — must fit the 4 level buttons + the
  *  search and close (×) buttons + row padding; anything narrower clips
@@ -3550,7 +3551,7 @@ export function showNavContextMenu(menu: HTMLElement, x: number, y: number, item
   const maxX = window.innerWidth - rect.width - 4;
   const maxY = window.innerHeight - rect.height - 4;
   menu.style.left = `${Math.min(x, Math.max(0, maxX))}px`;
-  menu.style.top = `${Math.min(y, Math.max(0, maxY))}px`;
+  menu.style.top = `${Math.max(titleBarInset(), Math.min(y, maxY))}px`;
 
   openContextMenuEl = menu;
   registerOpenContextMenu(closeAnyOpenContextMenu);

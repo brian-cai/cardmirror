@@ -2855,7 +2855,9 @@ and headings instead of importing flat text.
   Mail, Finder, or any other app to share the file itself. The file is
   whatever is on disk, so save first to include your latest edits.
   Cmd-click the title to see the folder it lives in. In the multi-doc
-  workspace the icon follows the focused document.
+  workspace the icon follows the focused document. CardMirror's own title
+  bar has no file icon: turn on **Use the system title bar** (Settings →
+  Appearance) to get it.
 
 ### Save As presets
 
@@ -3324,6 +3326,12 @@ How things look. None of these change the file — only your view (see
 - **Apply theme to the document area** — off by default, so dark mode and
   theme colors change only the interface and the document stays
   paper-like; on makes the document follow the theme too.
+- **Use the system title bar** — off by default. On macOS and Windows,
+  CardMirror draws its own title bar in your theme colors, the same
+  height as the system one and with the system's window buttons in their
+  usual place. Turn this on to get the plain system title bar back; it
+  takes effect after restarting CardMirror. Linux always uses the system
+  title bar.
 - **Icon style** — modern line icons (default) or classic glyphs;
   interface only.
 - **Show doc name in ribbon** — show the active filename as a pill in the
@@ -3742,8 +3750,9 @@ everyone, apply direct formatting in the document itself).
   them. **Depth** makes the selected color deeper or paler (click a color
   on the field to select it), which darkens or lightens its tint and
   accent. **Intensity** sets how strong the tint is, and **Grain** lays a
-  film-grain texture on bare background only: the ribbon between its
-  buttons and the home screen's margins, never behind text or icons.
+  film-grain texture on bare background only: the title bar (fading out
+  behind the title), the ribbon between its buttons and the home screen's
+  margins, never behind text or icons.
   Text is kept readable whatever you pick, and colors that carry meaning
   (highlights, status, aff/neg) are left alone. The document stays paper-white unless **Apply
   theme to the document area** is on. **Default colors** removes the

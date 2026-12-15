@@ -13,6 +13,7 @@
  */
 import { settings } from '../settings.js';
 import type { VoiceLevel, VoiceMode } from './types';
+import { titleBarInset } from '../title-bar.js';
 
 const POSITION_KEY = 'pmd-voice-card-pos';
 
@@ -47,8 +48,9 @@ function clampPosition(pos: CardPosition, el: HTMLElement): CardPosition {
   const w = el.offsetWidth || 168;
   const h = el.offsetHeight || 120;
   const maxLeft = Math.max(0, window.innerWidth - w);
-  const maxTop = Math.max(0, window.innerHeight - h);
-  return { left: Math.min(maxLeft, Math.max(0, pos.left)), top: Math.min(maxTop, Math.max(0, pos.top)) };
+  const minTop = titleBarInset();
+  const maxTop = Math.max(minTop, window.innerHeight - h);
+  return { left: Math.min(maxLeft, Math.max(0, pos.left)), top: Math.min(maxTop, Math.max(minTop, pos.top)) };
 }
 
 export class VoicePill {
@@ -285,10 +287,10 @@ export class VoicePill {
     // Above the card, anchored by the menu's BOTTOM edge: the microphone
     // list arrives after this runs, and a bottom anchor makes that growth
     // go upward, away from the card, instead of down over it.
-    if (card.top - mh - 6 >= 4 || card.top > window.innerHeight / 2) {
+    if (card.top - mh - 6 >= titleBarInset() + 4 || card.top > window.innerHeight / 2) {
       menu.style.top = 'auto';
       menu.style.bottom = `${Math.max(4, window.innerHeight - card.top + 6)}px`;
-      menu.style.maxHeight = `${Math.max(120, card.top - 10)}px`;
+      menu.style.maxHeight = `${Math.max(120, card.top - titleBarInset() - 10)}px`;
     } else {
       menu.style.bottom = 'auto';
       menu.style.top = `${card.bottom + 6}px`;

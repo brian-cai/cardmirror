@@ -20,6 +20,7 @@ import {
   type FootnoteRun,
 } from '../schema/footnotes.js';
 import { isAnyOverlayOpen } from './overlay-stack.js';
+import { titleBarInset } from './title-bar.js';
 
 let openEl: HTMLElement | null = null;
 let dismiss: (() => void) | null = null;
@@ -136,7 +137,7 @@ function showPopover(view: EditorView, node: PMNode, nodePos: number, edit = fal
   const left = Math.max(8, Math.min(coords.left, window.innerWidth - rect.width - 8));
   const top =
     coords.bottom + rect.height + 8 > window.innerHeight
-      ? Math.max(8, coords.top - rect.height - 4)
+      ? Math.max(titleBarInset() + 8, coords.top - rect.height - 4)
       : coords.bottom + 4;
   pop.style.left = `${left}px`;
   pop.style.top = `${top}px`;

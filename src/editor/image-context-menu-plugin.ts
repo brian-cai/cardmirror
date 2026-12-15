@@ -20,6 +20,7 @@ import { runGenerateAltText, runGenerateTable } from './ai/image-ai.js';
 import { AI_DISABLED_MESSAGE, AI_NO_KEY_MESSAGE, activeApiKey } from './ai/llm.js';
 import { promptForText } from './text-prompt.js';
 import { isRightClickContextMenu } from './context-menu-gate.js';
+import { titleBarInset } from './title-bar.js';
 
 /** PM plugin. Installed via `buildEditorPlugins` so every editor
  *  view (single-doc + each multi-pane slot) picks it up. */
@@ -133,7 +134,7 @@ function showImageContextMenu(
   const maxX = window.innerWidth - rect.width - 4;
   const maxY = window.innerHeight - rect.height - 4;
   menu.style.left = `${Math.min(x, Math.max(0, maxX))}px`;
-  menu.style.top = `${Math.min(y, Math.max(0, maxY))}px`;
+  menu.style.top = `${Math.max(titleBarInset(), Math.min(y, maxY))}px`;
 
   openMenuEl = menu;
   // Defer registration so the contextmenu's own mousedown doesn't

@@ -29,6 +29,7 @@
 import { settings, hasCustomizedSettings } from './settings.js';
 import { formatKeyForDisplay } from './ribbon-commands.js';
 import { quickCardSearchUI, onQuickCardSearchOpen } from './quick-card-search-ui.js';
+import { titleBarInset } from './title-bar.js';
 
 export interface TourStep {
   id: string;
@@ -258,7 +259,7 @@ function visibleRect(target: HTMLElement): DOMRect | null {
     node = node.parentElement;
   }
   left = Math.max(left, 0);
-  top = Math.max(top, 0);
+  top = Math.max(top, titleBarInset());
   right = Math.min(right, window.innerWidth);
   bottom = Math.min(bottom, window.innerHeight);
   const w = right - left;
@@ -531,7 +532,7 @@ export class UiTourController {
       this.ring.hidden = true;
       Object.assign(this.card.style, {
         left: `${Math.max(12, (window.innerWidth - this.card.offsetWidth) / 2)}px`,
-        top: `${Math.max(12, (window.innerHeight - this.card.offsetHeight) / 2)}px`,
+        top: `${Math.max(titleBarInset() + 12, (window.innerHeight - this.card.offsetHeight) / 2)}px`,
       });
     }
   }
@@ -544,7 +545,7 @@ export class UiTourController {
     const margin = 14;
     let top = r.bottom + margin;
     if (top + ch > window.innerHeight - 12) top = r.top - margin - ch;
-    if (top < 12) top = 12;
+    top = Math.max(top, titleBarInset() + 12);
     let left = r.left + r.width / 2 - cw / 2;
     left = Math.min(Math.max(12, left), window.innerWidth - cw - 12);
     this.card.style.left = `${left}px`;

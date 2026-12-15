@@ -10,5 +10,12 @@ for (const s of page.body.querySelectorAll('script')) s.remove();
 for (const a of page.documentElement.attributes) document.documentElement.setAttribute(a.name, a.value);
 document.body.innerHTML = page.body.innerHTML;
 for (const a of page.body.attributes) document.body.setAttribute(a.name, a.value);
+// `?titlebar=1`: as in a macOS / Windows window, where the app draws its own
+// title strip over the top of the page (title-bar.ts). The system gives the
+// strip its height there; here it is Windows' 32px, the tallest.
+if (new URLSearchParams(location.search).has('titlebar')) {
+  Object.defineProperty(navigator, 'windowControlsOverlay', { value: { visible: true }, configurable: true });
+  document.documentElement.style.setProperty('--titlebar-h', '32px');
+}
 await import('./harness.js');
 export {};

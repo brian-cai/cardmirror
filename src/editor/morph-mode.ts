@@ -64,6 +64,7 @@ import {
 import { isRibbonCommandAvailable } from './ribbon-availability.js';
 import { pushOverlay, popOverlay, isTopOverlay } from './overlay-stack.js';
 import { isBackdropClick } from './backdrop-click.js';
+import { titleBarInset } from './title-bar.js';
 
 export interface MorphModeDeps {
   /** Builds a real ribbon command with the editor's live context. */
@@ -365,7 +366,7 @@ export function morphModePlugin(deps: MorphModeDeps): Plugin {
       const below = window.innerHeight - rect.bottom;
       if (below < 200) {
         pop.style.bottom = `${window.innerHeight - rect.top + 4}px`;
-        pop.style.maxHeight = `${Math.min(300, rect.top - 12)}px`;
+        pop.style.maxHeight = `${Math.min(300, rect.top - titleBarInset() - 12)}px`;
       } else {
         pop.style.top = `${rect.bottom + 4}px`;
         pop.style.maxHeight = `${Math.min(300, below - 12)}px`;

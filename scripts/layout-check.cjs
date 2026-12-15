@@ -31,6 +31,9 @@ const SIZES = [
   // Menus and the search palette only: people tile CardMirror this small,
   // and these open over the document at any window size.
   { name: 'short', width: 600, height: 360, only: 'popup-' },
+  // The same with the app's own title strip across the top (macOS, Windows).
+  { name: 'small-titlebar', width: 820, height: 560, titlebar: true },
+  { name: 'short-titlebar', width: 600, height: 360, only: 'popup-', titlebar: true },
 ];
 
 // Its own profile: never touch the app's settings or the user's.
@@ -58,7 +61,7 @@ async function main() {
   const report = [];
   for (const size of SIZES) {
     win.setContentSize(size.width, size.height);
-    await win.loadURL(URL);
+    await win.loadURL(size.titlebar ? `${URL}?titlebar=1` : URL);
     await waitFor(win, `document.body.dataset.ready === '1'`, 180000); // first load compiles the app
     const scenarios = (await win.webContents.executeJavaScript('window.__layout.scenarios')).filter((s) => (!ONLY || s.includes(ONLY)) && (!size.only || s.startsWith(size.only)));
     for (const name of scenarios) {

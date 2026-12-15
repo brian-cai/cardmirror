@@ -57,7 +57,10 @@ export function sanitizeSleepMinutes(v: unknown): number {
  *  editor (dev server / file://), so Chromium gives it a fresh renderer
  *  process and the editor's process exits, returning its memory. (A page
  *  from the app's own origin reused the same process and freed almost
- *  nothing.) Focusing the window wakes it; the page talks to no one. */
+ *  nothing.) Focusing the window wakes it; the page talks to no one.
+ *  `#drag` stands in for the editor's title strip (title-bar.ts), so a
+ *  resting window can still be moved; it has no height in a window with
+ *  the system title bar. */
 export function sleepPageHtml(title: string, image: string): string {
   const esc = (t: string): string =>
     t.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]!);
@@ -69,7 +72,8 @@ export function sleepPageHtml(title: string, image: string): string {
 html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); overflow: hidden; cursor: default;
   font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; }
 #shot { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: top left; filter: saturate(0.85); }
-#pill { position: fixed; top: 10px; left: 50%; transform: translateX(-50%); padding: 5px 12px; border-radius: 999px;
+#drag { position: fixed; top: 0; left: 0; right: 0; height: env(titlebar-area-height, 0px); -webkit-app-region: drag; }
+#pill { position: fixed; top: calc(env(titlebar-area-height, 0px) + 10px); left: 50%; transform: translateX(-50%); padding: 5px 12px; border-radius: 999px;
   background: var(--pill); border: 1px solid var(--pill-border); box-shadow: 0 2px 10px rgba(0,0,0,0.12); white-space: nowrap; }
-</style></head><body>${img}<div id="pill">Resting to save memory \u2014 click to resume</div></body></html>`;
+</style></head><body>${img}<div id="drag"></div><div id="pill">Resting to save memory \u2014 click to resume</div></body></html>`;
 }

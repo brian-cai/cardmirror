@@ -114,7 +114,7 @@ export const IMPORTABLE_SETTING_KEYS: ReadonlySet<string> = new Set<string>([
   'autoMarkSpeechSlotDoc', 'includeSpeechDocPocket',
   // Appearance and accessibility
   'overrideHighlightColor', 'overrideHighlightSlots', 'overrideShadingColor',
-  'overrideShadingSlots', 'showCursorColorNames', 'theme', 'appTheme', 'themeAppliesToDocument', 'iconSet',
+  'overrideShadingSlots', 'showCursorColorNames', 'theme', 'appTheme', 'themeAppliesToDocument', 'systemTitleBar', 'iconSet',
   'showDocNameChip', 'showUndoRedoButtons', 'commentsColumnWidth', 'reduceMotion',
   'readerReduceMotion', 'colorVisionFriendly', 'frameSharedSession', 'frameSharedColor',
   'frameSpeechDoc', 'frameSpeechColor', 'annotationShapes', 'distinguishShading', 'unboldCites',
@@ -750,6 +750,11 @@ export interface Settings {
    *  when running dark mode. Turn on to make the document area
    *  follow the chrome theme as well. */
   themeAppliesToDocument: boolean;
+  /** Desktop on macOS and Windows: use the system title bar in place
+   *  of the app's own title strip (title-bar.ts). A window's title bar
+   *  is fixed when it is created, so main keeps a copy of this and it
+   *  applies to windows opened afterwards. */
+  systemTitleBar: boolean;
   /** Seed colors and intensity for the generated chrome palette (see
    *  app-theme.ts). No colors means the built-in palette. The
    *  generated values sit under `customColorOverrides`: an override
@@ -2148,6 +2153,7 @@ const DEFAULTS: Settings = {
   markedDocNumbering: 'freeze',
   theme: 'system',
   themeAppliesToDocument: false,
+  systemTitleBar: false,
   appTheme: { ...DEFAULT_APP_THEME, colors: [] },
   iconSet: 'modern',
   showDocNameChip: false,
@@ -3767,6 +3773,17 @@ const ALL_SETTING_METADATA: SettingMeta[] = [
     category: 'appearance',
     section: 'Theme & chrome',
     aliases: ['dark document', 'dark paper', 'dark mode document'],
+  },
+  {
+    key: 'systemTitleBar',
+    label: 'Use the system title bar',
+    description:
+      "Off by default: on macOS and Windows, CardMirror draws its own title bar, the same height as the system one, in your theme colors. Turn this on to get the plain system title bar back. Takes effect after restarting CardMirror.",
+    kind: 'toggle',
+    category: 'appearance',
+    section: 'Theme & chrome',
+    electronOnly: true,
+    aliases: ['title bar', 'titlebar', 'window frame', 'window border', 'traffic lights', 'native title bar'],
   },
   {
     key: 'iconSet',
@@ -5730,6 +5747,7 @@ function sanitize(s: Settings): Settings {
     theme:
       s.theme === 'light' || s.theme === 'dark' ? s.theme : 'system',
     themeAppliesToDocument: !!s.themeAppliesToDocument,
+    systemTitleBar: s.systemTitleBar === true,
     appTheme: sanitizeAppTheme(s.appTheme),
     // Default-on (modern): only an explicit `'classic'` reverts to the
     // original emoji/text glyphs (survives upgrades from before this existed).

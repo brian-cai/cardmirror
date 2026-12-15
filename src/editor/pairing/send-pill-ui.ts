@@ -48,6 +48,7 @@ import { setIcon } from '../icons';
 import { byFrequency, groupKey, sendScores } from './send-frequency.js';
 import { sendViewTo } from './send-to-starred.js';
 import { newContact, partnersElsewhere, partnersHere } from './contact-relays.js';
+import { titleBarInset } from '../title-bar.js';
 
 interface SendPillMountOptions {
   parent: HTMLElement;
@@ -942,7 +943,7 @@ export class SendPillController {
     const w = menu.offsetWidth || 240;
     const h = menu.offsetHeight || 120;
     const left = r.right + 6 + w <= window.innerWidth - 8 ? r.right + 6 : Math.max(8, r.left - 6 - w);
-    const top = Math.max(8, Math.min(r.bottom - h, window.innerHeight - h - 8));
+    const top = Math.max(titleBarInset() + 8, Math.min(r.bottom - h, window.innerHeight - h - 8));
     menu.style.left = `${left}px`;
     menu.style.top = `${top}px`;
     this.inviteMenu = menu;
