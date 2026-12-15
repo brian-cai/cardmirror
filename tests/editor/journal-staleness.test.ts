@@ -7,6 +7,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   journalPredatesFile,
+  journalsToReopen,
   journalStalenessBaseline,
   STALE_JOURNAL_TOLERANCE_MS,
   markRecoveredDraft,
@@ -110,5 +111,34 @@ describe('recovered-draft marks', () => {
     expect(recoveredDraftJournalSavedAt('never-marked')).toBeUndefined();
     // Clearing an unknown uid is a harmless no-op.
     clearRecoveredDraftMark('never-marked');
+  });
+});
+
+describe('journalsToReopen (launch-time reopen)', () => {
+  const T = Date.parse('2026-12-15T12:00:00Z');
+  const iso = (ms: number): string => new Date(ms).toISOString();
+  const stat = (mtimes: Record<string, number | null>) => async (h: string) => mtimes[h] ?? null;
+
+  it('reopens a journal newer than its file (real unsaved work)', async () => {
+    const e = { uid: 'a', handle: '/f.cmir', savedAt: iso(T) };
+    expect(await journalsToReopen([e], stat({ '/f.cmir': T - 60_000 }))).toEqual([e]);
+  });
+
+  it('does NOT reopen a journal older than its file (2026-12-15: an update restart put old text back)', async () => {
+    const e = { uid: 'a', handle: '/f.cmir', savedAt: iso(T - 3_600_000) };
+    expect(await journalsToReopen([e], stat({ '/f.cmir': T }))).toEqual([]);
+  });
+
+  it('judges a re-journaled recovered draft by its original recovery time', async () => {
+    const e = { uid: 'a', handle: '/f.cmir', savedAt: iso(T + 60_000), recoveredFromSavedAt: iso(T - 3_600_000) };
+    expect(await journalsToReopen([e], stat({ '/f.cmir': T }))).toEqual([]);
+  });
+
+  it('skips moved / never-saved files, and keeps only the newest journal per file', async () => {
+    const old = { uid: 'old', handle: '/f.cmir', savedAt: iso(T + 1_000) };
+    const fresh = { uid: 'new', handle: '/f.cmir', savedAt: iso(T + 9_000) };
+    const gone = { uid: 'g', handle: '/gone.cmir', savedAt: iso(T) };
+    const untitled = { uid: 'u', handle: null, savedAt: iso(T) };
+    expect(await journalsToReopen([old, fresh, gone, untitled], stat({ '/f.cmir': T }))).toEqual([fresh]);
   });
 });

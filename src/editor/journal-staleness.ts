@@ -76,3 +76,26 @@ export function clearRecoveredDraftMark(uid: string): void {
 export function autosaveBlockedForRecoveredDraft(uid: string): boolean {
   return recoveredDraftMarks.has(uid);
 }
+
+/** Which crash journals the launch-time reopen may put back in place of their
+ *  files. Only a journal that holds work NEWER than its file qualifies: the
+ *  file must still exist (`statMtime` → null means moved / deleted) and must
+ *  not have been saved after the journal (a stale journal from an older
+ *  session, which would otherwise reopen OLD text over the newer file — field
+ *  report 2026-12-15, after an update restart). Several journals for one file
+ *  keep only the newest. Everything not returned goes to the Recover drafts
+ *  sidebar as before, where Save runs the stale-overwrite confirmation. */
+export async function journalsToReopen<
+  T extends { uid: string; handle?: unknown; savedAt: string; recoveredFromSavedAt?: string },
+>(entries: readonly T[], statMtime: (handle: string) => Promise<number | null>): Promise<T[]> {
+  const byHandle = new Map<string, T>();
+  for (const entry of entries) {
+    if (typeof entry.handle !== 'string' || !entry.handle) continue;
+    const mtime = await statMtime(entry.handle).catch(() => null);
+    if (mtime === null) continue;
+    if (journalPredatesFile(journalStalenessBaseline(entry), mtime)) continue;
+    const prev = byHandle.get(entry.handle);
+    if (!prev || Date.parse(entry.savedAt) > Date.parse(prev.savedAt)) byHandle.set(entry.handle, entry);
+  }
+  return [...byHandle.values()];
+}

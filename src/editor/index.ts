@@ -328,6 +328,7 @@ import { keepCursorInLeadingBlockOnBlockedMerge, blockBackspaceNodeSelect, block
 import { deleteWholeParagraphSelection, wholeParagraphCutPlugin } from './whole-paragraph-delete.js';
 import {
   journalPredatesFile,
+  journalsToReopen,
   journalStalenessBaseline,
   markRecoveredDraft,
   recoveredDraftJournalSavedAt,
@@ -11809,12 +11810,12 @@ async function runStartupReopenThenRecovery(): Promise<void> {
   try {
     const host = getHost();
     const entries = host.journalsSupported ? await host.readJournals() : [];
-    const attached: JournalEntry[] = [];
-    for (const entry of entries) {
-      if (typeof entry.handle !== 'string' || !entry.handle) continue;
-      const onDisk = await electron.readFileAtPath(entry.handle).catch(() => null);
-      if (onDisk) attached.push(entry);
-    }
+    // Only journals NEWER than their file reopen in its place; a stale one
+    // (the file was saved after it) must not put old text back over newer
+    // work — it goes to Recover drafts, where Save asks first.
+    const attached = await journalsToReopen(entries, async (handle) =>
+      (await host.statFile(handle))?.mtimeMs ?? null,
+    );
     if (attached.length > 0) {
       // A crash draft reopened on its own is still a recovered draft: it
       // carries the same mark the recovery sidebar gives it, so autosave
