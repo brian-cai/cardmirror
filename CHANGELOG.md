@@ -5,6 +5,36 @@ changes in each release, written for users of the editor. For
 in-depth rationale and implementation context behind each entry,
 see `DETAILED_CHANGELOG.md`.
 
+## 1.20.3 — 2026-12-15
+
+### Added
+
+- **Search by clicking.** A **Search** pill in the editor's bottom-right
+  corner opens Search Everything, and the box has a row of categories
+  (All, Files, Folders, Commands, Cards, Settings, Windows) you can
+  click instead of typing a prefix. The box says what it is searching
+  ("Search commands…"). Typed prefixes still work. Hide the pill under
+  Settings → Editing → Show Search pill.
+- **Standardize Highlighting in the Card menu.** It recolors every
+  highlight in the card you're in (or your selection) to your current
+  highlight color, never the whole document.
+
+### Changed
+
+- The cloud pill that just says "Dropbox" (or Google Drive, OneDrive,
+  iCloud) is off by default; turn it back on under Settings → Editing →
+  Show cloud folder pill. Its warnings still always show: **Changed on
+  disk** when a teammate or another computer saves the file under you,
+  and **Conflicted copy**.
+
+### Fixed
+
+- After an update or restart, a document no longer reopens as an
+  **older recovery draft** in place of work you had saved since. A
+  draft reopens over its file only when it holds newer, unsaved work;
+  an older one waits in Recover drafts, where saving it still asks
+  first.
+
 ## 1.19.3 — 2026-12-09
 
 ### Fixed
