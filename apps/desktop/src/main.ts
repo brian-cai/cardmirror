@@ -42,6 +42,7 @@ import {
   utilityProcess,
   session,
   nativeImage,
+  net,
 } from 'electron';
 import { decideNavigation, decideWindowOpen } from './navigation-guard.js';
 import { existsSync } from 'node:fs';
@@ -56,6 +57,8 @@ import {
 import { registerVoiceIpc } from './voice/ipc';
 import { registerFlowIpc } from './flow-bridge.js';
 import { registerDocCacheIpc } from './doc-cache-ipc.js';
+import { writeFileDurably } from './durable-write.js';
+import { createOfflineCopies, offlineCopyName, readOrOfferCopy } from './offline-copies.js';
 import { registerPairingIpc, relayUrl } from './pairing-ipc.js';
 import { LITE_BUILD } from './lite-build.js';
 
@@ -588,6 +591,124 @@ async function isEmptyOnDisk(filePath: string, bytes: Buffer): Promise<boolean> 
   }
 }
 
+// ─── Offline copies of cloud documents (offline-copies.ts) ──────────
+const offlineCopies = createOfflineCopies({
+  root: path.join(app.getPath('userData'), 'offline-copies'),
+  maxBytes: 1024 * 1024 * 1024,
+});
+/** null until a window pushes the setting; only an explicit off stops it. */
+let offlineCopiesOn: boolean | null = null;
+const keepsOfflineCopies = (): boolean => offlineCopiesOn !== false;
+/** How long a cloud file may take before its offline copy is offered. */
+const OFFLINE_PATIENCE_MS = 6_000;
+const OFFLINE_PATIENCE_NO_NETWORK_MS = 1_000;
+
+ipcMain.handle('host:set-offline-copies-enabled', async (_event, on: unknown) => {
+  const wasOff = offlineCopiesOn === false;
+  offlineCopiesOn = on === true;
+  if (!offlineCopiesOn && !wasOff) await offlineCopies.clear();
+});
+
+/** Remember this version of a cloud document. Never blocks or fails the
+ *  open or save it follows. */
+async function keepOfflineCopy(filePath: string, bytes: Buffer): Promise<void> {
+  if (!keepsOfflineCopies()) return;
+  try {
+    if ((await cloudProviderFor(canonicalOpenPath(filePath))) === null) return;
+    if (keepsOfflineCopies()) await offlineCopies.keep(filePath, bytes);
+  } catch (err) {
+    console.warn('Keeping an offline copy failed:', filePath, err);
+  }
+}
+
+interface OpenedDocFile {
+  name: string;
+  bytes: Uint8Array;
+  /** null for an offline copy: it has no file, so Save asks where. */
+  handle: string | null;
+  emptyOnDisk: boolean;
+  offlineCopy?: boolean;
+}
+
+/** Read a document the user is opening. When a cloud file can't be
+ *  fetched, its offline copy is offered (or, with `auto`, just used).
+ *  Null = the user backed out. Rejects when the file can't be read and
+ *  there is no copy. */
+async function openDocument(
+  filePath: string,
+  win: BrowserWindow | null,
+  auto = false,
+): Promise<OpenedDocFile | null> {
+  const asFile = async (bytes: Buffer): Promise<OpenedDocFile> => ({
+    name: path.basename(filePath),
+    bytes: new Uint8Array(bytes),
+    handle: filePath,
+    emptyOnDisk: await isEmptyOnDisk(filePath, bytes),
+  });
+  if (!keepsOfflineCopies() || (await cloudProviderFor(canonicalOpenPath(filePath))) === null) {
+    return asFile(await readDocumentBytes(filePath));
+  }
+  /** A short read: the placeholder never finished downloading. */
+  let partial: Buffer | null = null;
+  try {
+    const outcome = await readOrOfferCopy({
+      read: async () => {
+        const bytes = await readDocumentBytes(filePath);
+        if (bytes.length < (await fs.stat(filePath)).size) {
+          partial = bytes;
+          throw new Error('not fully downloaded');
+        }
+        return bytes;
+      },
+      getCopy: () => offlineCopies.get(filePath),
+      ask: async (copy, waiting, settled) => {
+        if (auto) return 'copy';
+        const buttons = waiting
+          ? ['Open offline copy', 'Keep waiting', 'Cancel']
+          : ['Open offline copy', 'Cancel'];
+        const when = new Date(copy.savedAt).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+        const options = {
+          type: 'question' as const,
+          message: waiting
+            ? `“${copy.name}” is still downloading.`
+            : `“${copy.name}” couldn’t be read from its cloud folder.`,
+          detail:
+            `CardMirror has a copy from ${when}. It opens as a separate, unsaved document: ` +
+            'you can read it, or save it as a new file. The original isn’t changed, and it may have newer edits.',
+          buttons,
+          defaultId: 0,
+          cancelId: buttons.length - 1,
+          signal: settled,
+        };
+        const { response } =
+          win && !win.isDestroyed()
+            ? await dialog.showMessageBox(win, options)
+            : await dialog.showMessageBox(options);
+        if (response === 0) return 'copy';
+        return waiting && response === 1 ? 'wait' : 'cancel';
+      },
+      patienceMs: net.isOnline() ? OFFLINE_PATIENCE_MS : OFFLINE_PATIENCE_NO_NETWORK_MS,
+    });
+    if (outcome.kind === 'cancelled') return null;
+    if (outcome.kind === 'file') {
+      void keepOfflineCopy(filePath, outcome.bytes);
+      return asFile(outcome.bytes);
+    }
+    return {
+      name: offlineCopyName(outcome.copy.name, outcome.copy.savedAt),
+      bytes: new Uint8Array(outcome.copy.bytes),
+      handle: null,
+      emptyOnDisk: false,
+      offlineCopy: true,
+    };
+  } catch (err) {
+    // No copy to offer: hand over the short read, as before, so the
+    // editor can say the file hasn't finished downloading.
+    if (partial) return asFile(partial);
+    throw err;
+  }
+}
+
 /** Open a file the OS handed us (macOS `open-file`, Windows / Linux
  *  argv at launch or second-instance — e.g. "Open with… CardMirror").
  *  Multi-pane reuses an open window and routes the file through its
@@ -616,14 +737,19 @@ async function openExternalFile(filePath: string): Promise<void> {
     return;
   }
   try {
-    const buf = await readDocumentBytes(filePath);
+    const file = await openDocument(filePath, null);
+    if (!file) {
+      // Backed out at launch: still show the app, not nothing.
+      if (BrowserWindow.getAllWindows().length === 0) createWindow();
+      return;
+    }
     createWindow({
-      filename: path.basename(filePath),
-      bytes: new Uint8Array(buf),
-      handle: filePath,
+      filename: file.name,
+      bytes: file.bytes,
+      handle: file.handle,
       format,
       uid: null,
-      emptyOnDisk: await isEmptyOnDisk(filePath, buf),
+      emptyOnDisk: file.emptyOnDisk,
     });
   } catch (err) {
     console.warn('Failed to open external file:', filePath, err);
@@ -1342,13 +1468,7 @@ ipcMain.handle('host:open-file', async (event, opts: { filters?: FileFilter[] })
   if (result.canceled || result.filePaths.length === 0) return null;
   const filePath = result.filePaths[0]!;
   grantReadPath(filePath); // user-picked → reopenable by path (recents)
-  const bytes = await readDocumentBytes(filePath);
-  return {
-    name: path.basename(filePath),
-    bytes: new Uint8Array(bytes),
-    handle: filePath,
-    emptyOnDisk: await isEmptyOnDisk(filePath, bytes),
-  };
+  return openDocument(filePath, win);
 });
 
 // Multi-select variant of host:open-file: the Open command lets the user
@@ -1366,13 +1486,8 @@ ipcMain.handle('host:open-files', async (event, opts: { filters?: FileFilter[] }
   for (const filePath of result.filePaths) {
     grantReadPath(filePath);
     try {
-      const bytes = await readDocumentBytes(filePath);
-      files.push({
-        name: path.basename(filePath),
-        bytes: new Uint8Array(bytes),
-        handle: filePath,
-        emptyOnDisk: await isEmptyOnDisk(filePath, bytes),
-      });
+      const file = await openDocument(filePath, win);
+      if (file) files.push(file);
     } catch (err) {
       console.error('Open failed for', filePath, err);
     }
@@ -1519,6 +1634,24 @@ ipcMain.handle('host:read-file-at-path', async (_event, filePath: string) => {
     };
   } catch {
     return null;
+  }
+});
+
+// The user is OPENING this path (recents, search, last workspace), as
+// opposed to the background reads above: a cloud file that can't be
+// fetched falls back to its offline copy, and the caller learns whether a
+// failure means "gone" or just "not reachable right now".
+ipcMain.handle('host:open-document-at-path', async (event, filePath: string, opts?: { auto?: boolean }) => {
+  if (typeof filePath !== 'string' || !filePath) return { status: 'missing' };
+  if (!(await isReadAllowed(filePath))) return { status: 'missing' };
+  const ext = path.extname(filePath).toLowerCase();
+  const format = ext === '.cmir' ? 'cmir' : ext === '.docx' ? 'docx' : null;
+  if (!format) return { status: 'missing' };
+  try {
+    const file = await openDocument(filePath, ownerWindow(event.sender), opts?.auto === true);
+    return file ? { status: 'ok', file: { ...file, format } } : { status: 'cancelled' };
+  } catch (err) {
+    return { status: (err as NodeJS.ErrnoException).code === 'ENOENT' ? 'missing' : 'unavailable' };
   }
 });
 
@@ -1997,7 +2130,9 @@ ipcMain.handle(
       filters: opts?.filters?.length ? opts.filters : [],
     });
     if (result.canceled || !result.filePath) return null;
-    await saveNewDoc(result.filePath, bytesToBuffer(bytes));
+    const buf = bytesToBuffer(bytes);
+    await saveNewDoc(result.filePath, buf);
+    void keepOfflineCopy(result.filePath, buf);
     grantReadPath(result.filePath); // a saved file is reopenable by path
     return {
       name: path.basename(result.filePath),
@@ -2046,10 +2181,12 @@ ipcMain.handle(
     // keeps both as a conflicted copy; its double-confirmed "Overwrite"
     // retries with force). See doc-writes.ts.
     const win = BrowserWindow.fromWebContents(event.sender);
-    await saveExistingDoc(handle, bytesToBuffer(bytes), {
+    const buf = bytesToBuffer(bytes);
+    await saveExistingDoc(handle, buf, {
       force: opts?.force === true,
       ...(win ? { ownerId: win.id } : {}),
     });
+    void keepOfflineCopy(handle, buf);
   },
 );
 
@@ -2175,10 +2312,8 @@ ipcMain.handle('host:write-journal', (event, entry: JournalEntryIpc) => {
     // crash mid-write can't leave a half-written real journal,
     // and a concurrent reader either sees the previous valid
     // file or the new one — never a torn mix.
-    const finalPath = journalPathFor(entry.uid);
-    const tmpPath = `${finalPath}.tmp`;
-    await fs.writeFile(tmpPath, JSON.stringify(envelope));
-    await fs.rename(tmpPath, finalPath);
+    // Flushed to the disk itself, so a power cut can't empty it either.
+    await writeFileDurably(journalPathFor(entry.uid), JSON.stringify(envelope));
   });
   journalWriteTails.set(entry.uid, next);
   // GC the chain entry when this write settles, so the map

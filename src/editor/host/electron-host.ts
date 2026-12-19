@@ -14,6 +14,22 @@ import type { UpdateChipState } from '../update-chip.js';
 import type { WindowPlaceRequest } from '../window-placement-commands.js';
 import type { DiskBase, CloudProvider } from './types.js';
 export type ClaimResult = 'fresh' | 'journaled' | 'changed' | 'unknown';
+
+/** `missing` = moved or deleted; `unavailable` = there, but it couldn't
+ *  be read (an online-only file with no internet). */
+export type OpenAtPathResult =
+  | {
+      status: 'ok';
+      file: {
+        name: string;
+        bytes: Uint8Array;
+        handle: string | null;
+        format: 'cmir' | 'docx';
+        emptyOnDisk?: boolean;
+        offlineCopy?: boolean;
+      };
+    }
+  | { status: 'cancelled' | 'missing' | 'unavailable' };
 import type {
   FileFilter,
   HistoryEnvelope,
@@ -272,6 +288,8 @@ interface ElectronAPI {
     /** Optional so an older main without the stat-0 flag is tolerated. */
     emptyOnDisk?: boolean;
   } | null>;
+  openDocumentAtPath?(filePath: string, opts?: { auto?: boolean }): Promise<OpenAtPathResult>;
+  setOfflineCopiesEnabled?(on: boolean): Promise<void>;
   statFile(filePath: string): Promise<{ mtimeMs: number; size: number } | null>;
   readCmirFile(
     docPath: string,
@@ -928,6 +946,20 @@ export class ElectronHost implements Host {
   async grantLegacyRecents(paths: string[]): Promise<boolean> {
     return (await api().grantLegacyRecents?.(paths)) ?? false;
   }
+  /** Open a document for the user (not a background read): a cloud file
+   *  that can't be fetched falls back to its offline copy, after asking
+   *  unless `auto`. */
+  async openDocumentAtPath(filePath: string, opts?: { auto?: boolean }): Promise<OpenAtPathResult> {
+    const result = await api().openDocumentAtPath?.(filePath, opts);
+    if (result) return result;
+    const file = await this.readFileAtPath(filePath);
+    return file ? { status: 'ok', file } : { status: 'missing' };
+  }
+
+  setOfflineCopiesEnabled(on: boolean): Promise<void> {
+    return api().setOfflineCopiesEnabled?.(on) ?? Promise.resolve();
+  }
+
   async readFileAtPath(filePath: string): Promise<{
     name: string;
     bytes: Uint8Array;

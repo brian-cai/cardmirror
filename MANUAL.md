@@ -2865,7 +2865,11 @@ the existing "Prefix preset saves" toggle.
 **(Desktop only.)** CardMirror journals your work as you go, so if it's
 killed mid-edit it offers to recover the unsaved documents the next time
 you launch: each draft in the recovery list can be opened for a look,
-saved, or discarded.
+saved, or discarded. This includes **new documents you have never
+saved**. A recovery copy is written about 3 seconds after you pause
+typing, and at least every 30 seconds or so while you keep typing. It is
+flushed to the disk itself, so it also survives a power cut. If you start
+CardMirror by double-clicking a file, the list appears beside that file.
 
 One safety check to know about: if a recovered draft is **older than the
 file it would save over** — typically a leftover draft from a crash long
@@ -2877,6 +2881,23 @@ draft has been saved once by hand, autosave also leaves it alone, so a
 stale draft never overwrites newer work silently. Recovering normally —
 your unsaved edits from the crashed session are newer than the file —
 never triggers the extra question.
+
+### Offline copies of cloud files
+
+**(Desktop only.)** Dropbox, OneDrive, Google Drive and iCloud can keep a
+file online-only, so it won't open without internet. CardMirror keeps its
+own copy of each cloud document you open or save. If the file can't be
+downloaded within a few seconds, it offers that copy, with its date.
+
+The copy opens as a separate, unsaved document: read it, or save it as a
+new file. The original is never changed, and it may have newer edits than
+your copy. Open the file the usual way (Recents, search, or
+double-clicking it) to get the offer. Files you haven't opened or saved
+in CardMirror on this computer have no copy.
+
+Copies use up to 1 GB, least recently used removed first. Turn this off,
+which also deletes them, under Settings → General → Workspace → **Keep
+offline copies of cloud files**.
 
 ### Version history and Recover Previous Version
 

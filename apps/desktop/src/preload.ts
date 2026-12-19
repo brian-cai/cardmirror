@@ -281,6 +281,13 @@ interface PairingInboxItemIpc {
       format: 'cmir' | 'docx';
     } | null>,
 
+  /** The user is opening this path: offers the offline copy of a cloud
+   *  file that can't be fetched. */
+  openDocumentAtPath: (filePath: string, opts?: { auto?: boolean }) =>
+    ipcRenderer.invoke('host:open-document-at-path', filePath, opts),
+  setOfflineCopiesEnabled: (on: boolean) =>
+    ipcRenderer.invoke('host:set-offline-copies-enabled', on) as Promise<void>,
+
   /** stat a file (mtime + size) for the recovery-save staleness check.
    *  Null when the path is gone / unreadable. */
   statFile: (filePath: string) =>

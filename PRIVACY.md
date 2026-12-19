@@ -64,6 +64,9 @@ Lite and the standard edition — same format, same files.
 Almost everything CardMirror knows about you stays on your own computer:
 
 - Your documents and cards, and unsaved‑work recovery journals.
+- On the desktop app: a copy of each cloud‑folder document you open or save
+  (Dropbox, OneDrive, Google Drive, iCloud), so it can be opened offline. Up
+  to 1 GB; turn it off in Settings to delete the copies.
 - Your settings and preferences (including any API keys or a display name you
   enter — see below).
 - Your recent‑files list, pinned items, quick cards, and study annotations.

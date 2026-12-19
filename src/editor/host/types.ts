@@ -55,6 +55,9 @@ export interface OpenedFile {
    *  a cloud placeholder — those stat at the file's real size, and keep
    *  the "hasn't finished downloading" error. See editor/empty-open.ts. */
   emptyOnDisk?: boolean;
+  /** CardMirror's own copy of a cloud file that couldn't be fetched. It
+   *  has no handle, so Save asks for a new file. */
+  offlineCopy?: boolean;
 }
 
 /** Result of a successful `Host.saveAs` — confirmation that the

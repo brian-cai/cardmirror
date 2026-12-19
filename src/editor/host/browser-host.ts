@@ -541,7 +541,8 @@ export class BrowserHost implements Host {
     if (!this.journalsSupported) return;
     const db = await openDb();
     await new Promise<void>((resolve, reject) => {
-      const tx = db.transaction(STORE_JOURNALS, 'readwrite');
+      // 'strict': on the disk itself before this reports done.
+      const tx = db.transaction(STORE_JOURNALS, 'readwrite', { durability: 'strict' });
       // IndexedDB structured-clones the value: Uint8Array is supported
       // natively, and a FileSystemFileHandle is cloneable too — so the file
       // handle survives the reload (restored with 'prompt' permission, which is

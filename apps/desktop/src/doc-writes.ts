@@ -57,6 +57,7 @@
 import { createHash } from 'node:crypto';
 import { promises as fs } from 'node:fs';
 import * as path from 'node:path';
+import { flushDirOf, flushFile } from './durable-write.js';
 
 /** Marker embedded in the changed-on-disk error MESSAGE — the renderer
  *  classifies IPC failures by message text (Electron only preserves the
@@ -296,6 +297,9 @@ async function writeAtomic(
   const dir = path.dirname(filePath);
   const tmpPath = path.join(dir, `.${path.basename(filePath)}.cmtmp`);
   await fs.writeFile(tmpPath, buf, mode !== undefined ? { mode } : {});
+  // On disk before the rename, or a power cut right after a save could
+  // leave an empty file (and the save has already dropped the journal).
+  await flushFile(tmpPath);
   // Second look before the rename: writing the tmp file takes real time
   // on a big document, and a synced-down remote version landing in that
   // gap would be replaced by the rename with the guard none the wiser.
@@ -314,6 +318,7 @@ async function writeAtomic(
     for (let attempt = 0; ; attempt++) {
       try {
         await fs.rename(tmpPath, filePath);
+        await flushDirOf(filePath);
         break;
       } catch (err) {
         if (attempt >= RENAME_RETRY_DELAYS_MS.length || !isTransientRenameCode(err)) {
@@ -353,6 +358,7 @@ async function writeAtomic(
       // (possible on the saveNewDoc path); an existing file keeps its
       // own bits, which is the point of writing in place.
       await fs.writeFile(filePath, buf, mode !== undefined ? { mode } : {});
+      await flushFile(filePath);
     } catch (fallbackErr) {
       const code =
         (fallbackErr as NodeJS.ErrnoException).code ??

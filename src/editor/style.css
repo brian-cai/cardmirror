@@ -11148,8 +11148,8 @@ body.pmd-recovery-active.pmd-multi-doc #app {
   position: fixed;
   bottom: 6rem;
   transform: translateX(-50%);
-  width: 540px;
-  max-width: 92vw;
+  width: 1100px;
+  max-width: calc(100vw - 24px);
   z-index: 1300;
   background: var(--pmd-c-bg);
   border: 1px solid var(--pmd-c-border);
@@ -11326,6 +11326,15 @@ body.pmd-recovery-active.pmd-multi-doc #app {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.pmd-qcs-row-path .pmd-qcs-row-name {
+  /* Never cut a file name off: the folder gives way first, then wrap. */
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.pmd-qcs-row-path .pmd-qcs-row-tags {
+  flex: 0 1 auto;
+  max-width: 35%;
 }
 .pmd-qcs-row-snippet {
   font-size: 0.76rem;

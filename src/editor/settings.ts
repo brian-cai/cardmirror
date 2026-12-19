@@ -151,7 +151,7 @@ export const IMPORTABLE_SETTING_KEYS: ReadonlySet<string> = new Set<string>([
   'liveContainerReadTime', 'liveRemainingReadTime', 'wordCountOrder', 'wordCountOrderReadMode',
   // Windows and workspace
   'lastWorkspaceEnabled', 'reopenOnLaunch', 'openMultipleFiles', 'arrangeSpeechSide',
-  'arrangeSpeechPct', 'windowSleepMinutes', 'docOpenCache', 'pastSessionsKeepLonger', 'multiDocWorkspace', 'mobileLayout',
+  'arrangeSpeechPct', 'windowSleepMinutes', 'docOpenCache', 'offlineCopies', 'pastSessionsKeepLonger', 'multiDocWorkspace', 'mobileLayout',
   'multiDocLayoutMode', 'openReplacesUntitled', 'showHideSlotButton',
   // File search (folders pass the exists-check)
   'fileSearchRoots', 'fileSearchExclusions', 'fileSearchHighestFolders',
@@ -1300,6 +1300,9 @@ export interface Settings {
    *  the file's bytes) and re-convert the most-opened files in the
    *  background when they change. On by default; off deletes the cache. */
   docOpenCache: boolean;
+  /** Keep a local copy of each cloud document opened or saved, to fall
+   *  back on when it can't be downloaded. Off deletes the copies. */
+  offlineCopies: boolean;
   /** Three-pane: New Speech Document skips the slot picker and opens
    *  in the slot on the Arrange Windows speech side. Off by default. */
   newSpeechDocInSpeechSlot: boolean;
@@ -2244,6 +2247,7 @@ const DEFAULTS: Settings = {
   windowSleepMinutes: 15,
   pastSessionsKeepLonger: false,
   docOpenCache: true,
+  offlineCopies: true,
   newSpeechDocInSpeechSlot: false,
   autoMarkSpeechSlotDoc: false,
   displaySizes: { ...DEFAULT_DISPLAY_SIZES },
@@ -2778,6 +2782,17 @@ const ALL_SETTING_METADATA: SettingMeta[] = [
     section: 'Workspace',
     electronOnly: true,
     aliases: ['cache', 'open cache', 'faster open', 'preindex', 'pre-index', 'performance', 'speed'],
+  },
+  {
+    key: 'offlineCopies',
+    label: 'Keep offline copies of cloud files',
+    description:
+      'On by default. CardMirror keeps its own copy of each Dropbox, OneDrive, Google Drive or iCloud document you open or save. If the file can\u2019t be downloaded later (on a plane, say), you can open that copy as a separate document to read or save as a new file; the original is never changed. Uses up to 1 GB, least recently used removed first; turning this off deletes the copies.',
+    kind: 'toggle',
+    category: 'general',
+    section: 'Workspace',
+    electronOnly: true,
+    aliases: ['offline', 'dropbox', 'plane', 'flight', 'no internet', 'online-only', 'local copy'],
   },
   {
     key: 'navMaxLevel',
@@ -5802,6 +5817,7 @@ function sanitize(s: Settings): Settings {
         ? Math.min(1440, Math.max(0, Math.round(s.windowSleepMinutes)))
         : 15,
     docOpenCache: s.docOpenCache !== false,
+    offlineCopies: s.offlineCopies !== false,
     pastSessionsKeepLonger: s.pastSessionsKeepLonger === true,
     newSpeechDocInSpeechSlot: s.newSpeechDocInSpeechSlot === true,
     autoMarkSpeechSlotDoc: s.autoMarkSpeechSlotDoc === true,

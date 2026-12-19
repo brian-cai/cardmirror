@@ -1149,6 +1149,8 @@ function enterVerb(source: PaletteResult['source']): string {
 
 const SEARCH_PLACEHOLDER = 'Search…';
 /** Placeholder while the bar is only for finding a file and a header. */
+/** Widest the search box gets, in px. */
+const PALETTE_MAX_WIDTH = 1100;
 const PICK_FILE_PLACEHOLDER = 'Find a file, then pick a header…';
 
 /** The folder-priority sections from settings, for index queries. */
@@ -1398,10 +1400,14 @@ class QuickCardSearchUI {
   private reposition(): void {
     if (!this.root) return;
     const rect = this.paneEl?.getBoundingClientRect();
-    const available = rect && rect.width > 0 ? rect.width : window.innerWidth;
-    const centerX = rect && rect.width > 0 ? rect.left + rect.width / 2 : window.innerWidth / 2;
+    // Centered on the pane, but as wide as the WINDOW allows (file names are
+    // long), then nudged back on screen if that runs past an edge.
+    const win = window.innerWidth;
+    const width = Math.max(240, Math.min(PALETTE_MAX_WIDTH, win - 24));
+    const paneCenter = rect && rect.width > 0 ? rect.left + rect.width / 2 : win / 2;
+    const centerX = Math.max(width / 2 + 12, Math.min(win - width / 2 - 12, paneCenter));
     this.root.style.left = `${Math.round(centerX)}px`;
-    this.root.style.width = `${Math.round(Math.max(240, Math.min(540, available - 24)))}px`;
+    this.root.style.width = `${Math.round(width)}px`;
   }
 
   private overlayToken: symbol | null = null;
@@ -2595,6 +2601,7 @@ class QuickCardSearchUI {
       const row = document.createElement('div');
       row.className = 'pmd-qcs-row';
       row.setAttribute('role', 'option');
+      if (r.source === 'file' || r.source === 'folder') row.classList.add('pmd-qcs-row-path');
       // Switch Window: the same colors as the window's frame.
       if (r.windowSpeech) row.classList.add('pmd-qcs-row-speech');
       if (r.windowShared) row.classList.add('pmd-qcs-row-shared');

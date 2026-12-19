@@ -5,6 +5,31 @@ changes in each release, written for users of the editor. For
 in-depth rationale and implementation context behind each entry,
 see `DETAILED_CHANGELOG.md`.
 
+## Unreleased
+
+### Added
+
+- **Open Dropbox files without internet.** CardMirror now keeps its own
+  copy of each cloud document you open or save. If Dropbox (or OneDrive,
+  Google Drive, iCloud) can't download the file, you can open that copy
+  to read, or save it as a new file. The original is never changed. It
+  covers files you open or save from this version on. Settings → General
+  → Keep offline copies of cloud files.
+
+### Changed
+
+- **The search box is about twice as wide**, and file and folder names
+  show in full (a very long one wraps) instead of being cut off.
+
+### Fixed
+
+- **A power cut can't wipe out recovery copies or a save you just made.**
+  New, never-saved documents already had recovery copies; those copies,
+  and saved files, are now flushed to the disk itself.
+- Starting CardMirror by double-clicking a file also shows Recover
+  drafts, instead of leaving the drafts for a later launch.
+- A recent file that can't be reached offline stays in Recents.
+
 ## 1.20.3 — 2026-12-15
 
 ### Added

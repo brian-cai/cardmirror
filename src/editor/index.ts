@@ -394,6 +394,7 @@ import {
 } from './word-count.js';
 import { liveContainerSegment, orderWordCountSegments, primaryReadSegment, remainingReadSegment } from './live-read-time.js';
 import { getHost, getElectronHost, isWindowsHost, isSameOpenHandle, type OpenedFile, type JournalEntry } from './host/index.js';
+import type { OpenAtPathResult } from './host/electron-host.js';
 import {
   installGlobalErrorSurface,
   fileLockedMessage,
@@ -7260,6 +7261,7 @@ async function resolveOpenedFile(
       /** Already a document (a converted PDF): mount it as is. `bytes` is
        *  then computed only if a route needs them (a new window, a pane). */
       doc?: PMNode;
+      offlineCopy?: boolean;
     }
   | 'corrupt'
   | { error: string }
@@ -7354,6 +7356,7 @@ async function resolveOpenedFile(
     handle: opened.handle ?? null,
     format,
     recovered: false,
+    ...(opened.offlineCopy ? { offlineCopy: true } : {}),
   };
 }
 
@@ -7564,7 +7567,7 @@ async function routeOpenedFile(opened: OpenedFile): Promise<void> {
       handle: src.handle ?? null,
       format,
       dirty: src.recovered === true,
-      recordAsRecent: !src.recovered,
+      recordAsRecent: !src.recovered && !src.offlineCopy,
     });
   } catch (err) {
     if (err instanceof NativeDamagedError) {
@@ -7731,6 +7734,8 @@ async function loadFileInPlace(file: {
   format: 'cmir' | 'docx';
   /** A recovered (.cmir-journal) doc: mount dirty, don't record a recent. */
   recovered?: boolean;
+  /** An offline copy: it has no path to reopen, so no recent. */
+  offlineCopy?: boolean;
   /** Already a document (a converted PDF): skip decrypting and parsing. */
   doc?: PMNode;
 }): Promise<void> {
@@ -7775,7 +7780,7 @@ async function loadFileInPlace(file: {
     const electron = getElectronHost();
     if (electron) void electron.openPathRegister(file.handle);
   }
-  if (!file.recovered) {
+  if (!file.recovered && !file.offlineCopy) {
     recordRecent({ handle: typeof file.handle === 'string' ? file.handle : null, filename: file.filename, format: file.format });
   }
   homeScreen.hide();
@@ -8050,6 +8055,7 @@ async function pickAndLoadInPlace(): Promise<boolean> {
       handle: src.handle,
       format: src.format,
       recovered: src.recovered,
+      ...(src.offlineCopy ? { offlineCopy: true } : {}),
       ...(src.doc ? { doc: src.doc } : {}),
     });
     return true;
@@ -8075,22 +8081,32 @@ async function pickAndLoadInPlace(): Promise<boolean> {
 async function openFileByPath(path: string, name: string): Promise<void> {
   const electron = getElectronHost();
   if (!electron) return;
-  let file: Awaited<ReturnType<typeof electron.readFileAtPath>>;
-  try {
-    file = await electron.readFileAtPath(path);
-  } catch {
-    file = null;
-  }
-  if (!file) {
-    showToast(`Couldn't open "${name}" — file moved or deleted.`);
+  const result = await openDocumentForUser(path);
+  if (result.status === 'cancelled') return;
+  if (result.status !== 'ok') {
+    showToast(couldntOpenMessage(name, result.status));
     return;
   }
+  const { file } = result;
   await routeOpenedFile({
     name: file.name,
     bytes: file.bytes,
     handle: file.handle,
     ...(file.emptyOnDisk === true ? { emptyOnDisk: true } : {}),
+    ...(file.offlineCopy ? { offlineCopy: true } : {}),
   });
+}
+
+async function openDocumentForUser(path: string, opts?: { auto?: boolean }): Promise<OpenAtPathResult> {
+  const electron = getElectronHost();
+  if (!electron) return { status: 'missing' };
+  return electron.openDocumentAtPath(path, opts).catch(() => ({ status: 'unavailable' as const }));
+}
+
+function couldntOpenMessage(name: string, status: 'missing' | 'unavailable'): string {
+  return status === 'missing'
+    ? `Couldn't open "${name}" — file moved or deleted.`
+    : `Couldn't open "${name}" — it isn't downloaded on this computer, or can't be read right now.`;
 }
 
 /** Resolve `descriptor` against the active view's doc and select +
@@ -8352,16 +8368,11 @@ function reportSingleDocWorkspace(): void {
  *  Open dialog's `resolveOpenedFile` does — these paths bypass it. */
 async function readFileForReopen(
   path: string,
-): Promise<Awaited<ReturnType<NonNullable<ReturnType<typeof getElectronHost>>['readFileAtPath']>>> {
-  const electron = getElectronHost();
-  if (!electron) return null;
-  let file: Awaited<ReturnType<typeof electron.readFileAtPath>>;
-  try {
-    file = await electron.readFileAtPath(path);
-  } catch {
-    return null;
-  }
-  if (!file) return null;
+): Promise<Extract<OpenAtPathResult, { status: 'ok' }>['file'] | null> {
+  // Several files at once: use offline copies without asking for each.
+  const result = await openDocumentForUser(path, { auto: true });
+  if (result.status !== 'ok') return null;
+  let file = result.file;
   if (opensAsBlank(file)) {
     file = {
       ...file,
@@ -8406,6 +8417,7 @@ async function restoreWorkspace(snapshot: WorkspaceSnapshot): Promise<number> {
   }
   let opened = 0;
   let missing = 0;
+  let offline = 0;
   let inPlaceAvailable = isPristineStarter;
   for (const doc of wanted) {
     if (singleDocHost.handle != null && (await isSameOpenHandle(singleDocHost.handle, doc.path))) {
@@ -8431,6 +8443,7 @@ async function restoreWorkspace(snapshot: WorkspaceSnapshot): Promise<number> {
           bytes: file.bytes,
           handle: file.handle,
           format: file.format,
+          ...(file.offlineCopy ? { offlineCopy: true } : {}),
         });
       } else if (electron.canSpawnWindow) {
         await electron.spawnWindow({
@@ -8444,11 +8457,17 @@ async function restoreWorkspace(snapshot: WorkspaceSnapshot): Promise<number> {
         break; // nowhere left to put the rest
       }
       opened += 1;
+      if (file.offlineCopy) offline += 1;
     } catch (err) {
       if (err instanceof OpenCancelledError) continue; // password box dismissed
       console.error(`Reopening "${doc.filename}" failed:`, err);
       missing += 1;
     }
+  }
+  if (offline > 0) {
+    showToast(
+      `${offline === 1 ? "1 document couldn't be downloaded, so its offline copy is" : `${offline} documents couldn't be downloaded, so their offline copies are`} open. Saving makes a new file; the original isn't changed.`,
+    );
   }
   if (missing > 0) {
     showToast(
@@ -8465,12 +8484,21 @@ async function restoreWorkspace(snapshot: WorkspaceSnapshot): Promise<number> {
 async function openRecentInPlace(recent: RecentFile): Promise<void> {
   const electron = getElectronHost();
   if (!electron || recent.handle == null) return;
-  let file = await electron.readFileAtPath(recent.handle);
-  if (!file) {
-    showToast(`Couldn't open "${recent.filename}" — file moved or deleted.`);
-    removeRecent(recent.handle);
+  const result = await openDocumentForUser(recent.handle);
+  if (result.status === 'cancelled') return;
+  if (result.status !== 'ok') {
+    showToast(couldntOpenMessage(recent.filename, result.status));
+    // Offline isn't gone: keep the entry for when the file is back.
+    if (result.status === 'missing') removeRecent(recent.handle);
     return;
   }
+  if (result.file.handle === null) {
+    // An offline copy: a separate document with no file of its own.
+    homeScreen.hide();
+    await routeOpenedFile({ name: result.file.name, bytes: result.file.bytes, handle: null, offlineCopy: true });
+    return;
+  }
+  let file = { ...result.file, handle: result.file.handle };
   // Genuinely-empty file (stat size 0): open blank instead of erroring —
   // same substitution resolveOpenedFile does for the Open-dialog path;
   // this path bypasses it, so substitute once here for all three exits.
@@ -9662,7 +9690,14 @@ function installDocCacheClient(): void {
   if (!electron) return;
   let last = settings.get('docOpenCache');
   void electron.setDocCacheEnabled(last);
+  let lastOffline = settings.get('offlineCopies');
+  void electron.setOfflineCopiesEnabled(lastOffline);
   settings.subscribe(() => {
+    const offline = settings.get('offlineCopies');
+    if (offline !== lastOffline) {
+      lastOffline = offline;
+      void electron.setOfflineCopiesEnabled(offline);
+    }
     const on = settings.get('docOpenCache');
     if (on !== last) {
       last = on;
@@ -11275,6 +11310,12 @@ async function initSingleDocBoot(): Promise<void> {
       return;
     }
     await mountFromSpawnPayload(payload);
+    // Started by double-clicking a file: this is still the session's first
+    // window, so drafts left by a crash or power cut are offered here too.
+    // (Otherwise nothing would mention them until some later launch.)
+    if (isFirst && !payload.uid && !payload.restoreView) {
+      await runStartupRecovery({ openedPath: typeof payload.handle === 'string' ? payload.handle : null });
+    }
     return;
   }
   // No spawn payload — either this is the first window of an app
@@ -11816,7 +11857,12 @@ async function runStartupReopenThenRecovery(): Promise<void> {
     // The file must still be readable (as before) and its mtime is the
     // staleness baseline.
     const attached = await journalsToReopen(entries, async (handle) => {
-      const onDisk = await electron.readFileAtPath(handle).catch(() => null);
+      // An online-only file with no internet can hang: don't hold up the
+      // launch for it (its draft is offered in Recover drafts instead).
+      const onDisk = await Promise.race([
+        electron.readFileAtPath(handle).catch(() => null),
+        new Promise<null>((r) => setTimeout(() => r(null), 8000)),
+      ]);
       if (!onDisk) return null;
       return (await host.statFile(handle))?.mtimeMs ?? null;
     });
@@ -11843,9 +11889,14 @@ async function runStartupReopenThenRecovery(): Promise<void> {
   await runStartupRecovery({ skipUids: handled });
 }
 
-async function runStartupRecovery(opts?: { skipUids?: ReadonlySet<string> }): Promise<void> {
+async function runStartupRecovery(opts?: {
+  skipUids?: ReadonlySet<string>;
+  /** The file this launch already opened. A draft of that same file is
+   *  kept separate (Save asks where), never written under the open doc. */
+  openedPath?: string | null;
+}): Promise<void> {
   try {
-    await runStartupRecoveryInner(opts?.skipUids);
+    await runStartupRecoveryInner(opts?.skipUids, opts?.openedPath ?? null);
   } catch (err) {
     // Journals survive on disk — a recovery crash defers the offer to the
     // next launch rather than losing anything. Say so instead of dying mute
@@ -11857,7 +11908,10 @@ async function runStartupRecovery(opts?: { skipUids?: ReadonlySet<string> }): Pr
   }
 }
 
-async function runStartupRecoveryInner(skipUids?: ReadonlySet<string>): Promise<void> {
+async function runStartupRecoveryInner(
+  skipUids?: ReadonlySet<string>,
+  openedPath: string | null = null,
+): Promise<void> {
   // No recovery offers on mobile — the sidebar is a desktop surface
   // (it would fight the mobile chrome), and the view-first shell is
   // the wrong place to adjudicate drafts. Journals stay put and
@@ -11909,6 +11963,9 @@ async function runStartupRecoveryInner(skipUids?: ReadonlySet<string>): Promise<
   }
   // Drafts the launch reopen already restored into their files.
   if (skipUids && skipUids.size > 0) entries = entries.filter((e) => !skipUids.has(e.uid));
+  if (openedPath) {
+    entries = entries.map((e) => (e.handle === openedPath ? { ...e, handle: null } : e));
+  }
   if (entries.length === 0) return;
   const { openRecoverySidebar } = await import('./recovery-ui.js');
   await openRecoverySidebar(entries, {
