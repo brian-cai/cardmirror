@@ -5,6 +5,7 @@ import * as os from 'node:os';
 import * as path from 'node:path';
 import {
   createOfflineCopies,
+  createReadGate,
   offlineCopyName,
   readOrOfferCopy,
   type OfflineCopy,
@@ -106,5 +107,30 @@ describe('opening a cloud file', () => {
     const read = async (): Promise<Buffer> => Promise.reject(new Error('ENOENT'));
     await expect(readOrOfferCopy({ read, ask, getCopy: async () => null, patienceMs: 5 })).rejects.toThrow('ENOENT');
     expect(ask).not.toHaveBeenCalled();
+  });
+});
+
+describe('reads that wait on a download', () => {
+  it('only two run at once, the same file shares one, and a failure frees the slot', async () => {
+    const gate = createReadGate(2);
+    const started: string[] = [];
+    const settle = new Map<string, { ok: (b: Buffer) => void; fail: (e: Error) => void }>();
+    const open = (k: string): Promise<Buffer> =>
+      gate(k, () => {
+        started.push(k);
+        return new Promise((ok, fail) => settle.set(k, { ok, fail }));
+      });
+    const a = open('a');
+    const again = open('a');
+    const b = open('b');
+    const c = open('c');
+    await Promise.resolve();
+    expect(started).toEqual(['a', 'b']);
+    settle.get('b')!.fail(new Error('offline'));
+    await expect(b).rejects.toThrow('offline');
+    await vi.waitFor(() => expect(started).toEqual(['a', 'b', 'c']));
+    settle.get('a')!.ok(Buffer.from('A'));
+    settle.get('c')!.ok(Buffer.from('C'));
+    expect((await Promise.all([a, again, c])).map(String)).toEqual(['A', 'A', 'C']);
   });
 });

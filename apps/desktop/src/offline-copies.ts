@@ -122,6 +122,36 @@ export function offlineCopyName(name: string, savedAt: number): string {
   return `${path.basename(name, ext)} (offline copy ${day})${ext}`;
 }
 
+/** Limits reads of files that still have to be downloaded. Such a read can
+ *  block its thread for as long as the sync client takes (forever, with no
+ *  internet), and the app has only four file threads for everything,
+ *  saves and recovery copies included. At most `max` run at once, the rest
+ *  wait their turn without a thread, and opening the same file again joins
+ *  the read already running. */
+export function createReadGate(max = 2): (key: string, read: () => Promise<Buffer>) => Promise<Buffer> {
+  const running = new Map<string, Promise<Buffer>>();
+  const waiting: Array<() => void> = [];
+  let free = max;
+  return (key, read) => {
+    const same = running.get(key);
+    if (same) return same;
+    const run = (async () => {
+      if (free > 0) free--;
+      else await new Promise<void>((r) => waiting.push(r)); // handed the slot
+      try {
+        return await read();
+      } finally {
+        running.delete(key);
+        const next = waiting.shift();
+        if (next) next();
+        else free++;
+      }
+    })();
+    running.set(key, run);
+    return run;
+  };
+}
+
 export type OpenOutcome =
   | { kind: 'file'; bytes: Buffer }
   | { kind: 'copy'; copy: OfflineCopy }

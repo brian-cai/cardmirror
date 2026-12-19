@@ -231,16 +231,16 @@ interface ElectronAPI {
   openFile(opts: { filters: FileFilter[] }): Promise<{
     name: string;
     bytes: Uint8Array;
-    handle: string;
+    handle: string | null;
     /** Optional so an older main without the stat-0 flag is tolerated. */
-    emptyOnDisk?: boolean;
+    emptyOnDisk?: boolean; offlineCopy?: boolean;
   } | null>;
   /** Optional so an older preload without multi-select is tolerated. */
   openFiles?(opts: { filters: FileFilter[] }): Promise<Array<{
     name: string;
     bytes: Uint8Array;
-    handle: string;
-    emptyOnDisk?: boolean;
+    handle: string | null;
+    emptyOnDisk?: boolean; offlineCopy?: boolean;
   }>>;
   /** Verbatim Flow bridge (Windows COM → Excel). Optional so an older
    *  preload tolerates its absence. */
@@ -870,6 +870,7 @@ export class ElectronHost implements Host {
       bytes: result.bytes instanceof Uint8Array ? result.bytes : new Uint8Array(result.bytes),
       handle: result.handle,
       ...(result.emptyOnDisk === true ? { emptyOnDisk: true } : {}),
+      ...(result.offlineCopy === true ? { offlineCopy: true } : {}),
     };
   }
 
@@ -886,6 +887,7 @@ export class ElectronHost implements Host {
       bytes: result.bytes instanceof Uint8Array ? result.bytes : new Uint8Array(result.bytes),
       handle: result.handle,
       ...(result.emptyOnDisk === true ? { emptyOnDisk: true } : {}),
+      ...(result.offlineCopy === true ? { offlineCopy: true } : {}),
     }));
   }
 

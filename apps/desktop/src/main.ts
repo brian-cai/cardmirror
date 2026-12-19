@@ -58,7 +58,7 @@ import { registerVoiceIpc } from './voice/ipc';
 import { registerFlowIpc } from './flow-bridge.js';
 import { registerDocCacheIpc } from './doc-cache-ipc.js';
 import { writeFileDurably } from './durable-write.js';
-import { createOfflineCopies, offlineCopyName, readOrOfferCopy } from './offline-copies.js';
+import { createOfflineCopies, createReadGate, offlineCopyName, readOrOfferCopy } from './offline-copies.js';
 import { registerPairingIpc, relayUrl } from './pairing-ipc.js';
 import { LITE_BUILD } from './lite-build.js';
 
@@ -555,6 +555,16 @@ const cloudWaitDelay = (ms: number): Promise<void> => new Promise((r) => setTime
  * `stat`.
  */
 async function readDocumentBytes(filePath: string): Promise<Buffer> {
+  // No blocks on disk = online-only: the read waits on a download.
+  const st = await fs.stat(filePath);
+  if (!st.isFile() || (st.size > 0 && st.blocks === 0)) {
+    return downloadGate(canonicalOpenPath(filePath), () => readDocumentBytesNow(filePath));
+  }
+  return readDocumentBytesNow(filePath);
+}
+const downloadGate = createReadGate();
+
+async function readDocumentBytesNow(filePath: string): Promise<Buffer> {
   let bytes = await fs.readFile(filePath);
   if (bytes.length >= (await fs.stat(filePath)).size) {
     // Baseline for the changed-on-disk save guard: remember what the
