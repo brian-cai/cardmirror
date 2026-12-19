@@ -2787,7 +2787,7 @@ const ALL_SETTING_METADATA: SettingMeta[] = [
     key: 'offlineCopies',
     label: 'Keep offline copies of cloud files',
     description:
-      'On by default. CardMirror keeps its own copy of each Dropbox, OneDrive, Google Drive or iCloud document you open or save. If the file can\u2019t be downloaded later (on a plane, say), you can open that copy as a separate document to read or save as a new file; the original is never changed. Uses up to 1 GB, least recently used removed first; turning this off deletes the copies.',
+      'On by default. CardMirror keeps its own copy of each Dropbox, OneDrive, Google Drive or iCloud document you open or save. If the file can\u2019t be downloaded later (on a plane, say), you can open that copy as a separate document to read or save as a new file; the original is never changed. Uses up to 250 MB, least recently used removed first; turning this off deletes the copies.',
     kind: 'toggle',
     category: 'general',
     section: 'Workspace',

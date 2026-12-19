@@ -5,7 +5,7 @@ changes in each release, written for users of the editor. For
 in-depth rationale and implementation context behind each entry,
 see `DETAILED_CHANGELOG.md`.
 
-## Unreleased
+## 1.21.2 — 2026-12-19
 
 ### Added
 
@@ -13,8 +13,9 @@ see `DETAILED_CHANGELOG.md`.
   copy of each cloud document you open or save. If Dropbox (or OneDrive,
   Google Drive, iCloud) can't download the file, you can open that copy
   to read, or save it as a new file. The original is never changed. It
-  covers files you open or save from this version on. Settings → General
-  → Keep offline copies of cloud files.
+  covers files you open or save from this version on. On by default, up
+  to 250 MB, least recently used removed first. Settings → General →
+  Keep offline copies of cloud files.
 
 ### Changed
 

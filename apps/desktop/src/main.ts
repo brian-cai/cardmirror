@@ -604,7 +604,7 @@ async function isEmptyOnDisk(filePath: string, bytes: Buffer): Promise<boolean> 
 // ─── Offline copies of cloud documents (offline-copies.ts) ──────────
 const offlineCopies = createOfflineCopies({
   root: path.join(app.getPath('userData'), 'offline-copies'),
-  maxBytes: 1024 * 1024 * 1024,
+  maxBytes: 250 * 1024 * 1024,
 });
 /** null until a window pushes the setting; only an explicit off stops it. */
 let offlineCopiesOn: boolean | null = null;

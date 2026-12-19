@@ -2895,7 +2895,7 @@ your copy. Open the file the usual way (Recents, search, or
 double-clicking it) to get the offer. Files you haven't opened or saved
 in CardMirror on this computer have no copy.
 
-Copies use up to 1 GB, least recently used removed first. Turn this off,
+Copies use up to 250 MB, least recently used removed first. Turn this off,
 which also deletes them, under Settings → General → Workspace → **Keep
 offline copies of cloud files**.
 
