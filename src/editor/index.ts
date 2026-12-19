@@ -286,6 +286,7 @@ import { imageContextMenuPlugin } from './image-context-menu-plugin.js';
 import { editorNodeViews } from './image-resize-nodeview.js';
 import { setViewDocPath, getViewDocPath } from './transclusion-doc-path.js';
 import { isSyncOrigin } from './sync-origin.js';
+import { updateStateHoldingView } from './remote-view-hold.js';
 import { listSessionRecords, deleteSessionRecord, subscribeSessionRecords } from './collab/collab-store.js';
 import { collabEnabled } from './collab/collab-gate.js';
 import { parseJoinLinkHash } from './collab/join-link.js';
@@ -6570,7 +6571,8 @@ function mountView(doc: PMNode, threads: Thread[] = []): void {
       const prevCommentsState = commentsKey.getState(prevState);
       const prevDivergedSet = transclusionDivergenceKey.getState(prevState)?.diverged;
       const next = view.state.apply(tx);
-      view.updateState(next);
+      // A partner moving cards must not scroll the user away from their place.
+      updateStateHoldingView(view, tx, next);
       // The divergence set updates via a meta transaction (no doc change), so the
       // docChanged-gated nav rebuild below wouldn't pick it up. Rebuild the nav
       // when the set's identity changes (new Set only on a real change) so the

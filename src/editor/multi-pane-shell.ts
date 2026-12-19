@@ -140,6 +140,7 @@ import {
 import { sendViewToStarred } from './pairing/send-to-starred.js';
 import { sendViewToRecipient } from './pairing/send-to-recipient.js';
 import { isSyncOrigin } from './sync-origin.js';
+import { updateStateHoldingView } from './remote-view-hold.js';
 import { editorNodeViews } from './image-resize-nodeview.js';
 import { coordinatorBlocks, flashLockedLeases } from './ai/edit-coordinator.js';
 import {
@@ -3648,7 +3649,8 @@ function buildDocRecord(
       const prevState = view.state;
       const prevDiverged = transclusionDivergenceKey.getState(prevState)?.diverged;
       const next = view.state.apply(tx);
-      view.updateState(next);
+      // A partner moving cards must not scroll the user away from their place.
+      updateStateHoldingView(view, tx, next);
       // Re-arm the autosave + journal debounces on doc-changing
       // transactions. Autosave is per-record (each DocRecord owns
       // its own enabled flag + timer), so schedule the record's

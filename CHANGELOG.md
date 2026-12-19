@@ -5,6 +5,16 @@ changes in each release, written for users of the editor. For
 in-depth rationale and implementation context behind each entry,
 see `DETAILED_CHANGELOG.md`.
 
+## Unreleased
+
+### Fixed
+
+- **You keep your place when a partner moves cards in a shared document.**
+  Moving a card or section could leave your cursor thousands of pixels off
+  screen. The line your cursor is on now stays where it was on your screen,
+  even when it is inside the card that moved. If you had scrolled away from
+  your cursor, the card you are reading stays put instead.
+
 ## 1.21.2 — 2026-12-19
 
 ### Added

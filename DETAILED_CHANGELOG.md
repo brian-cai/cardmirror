@@ -7,6 +7,19 @@ in each release, see `CHANGELOG.md`.
 
 ## Unreleased
 
+### Fixed: the view follows your place when a partner moves cards
+
+The binding already put the caret back on the same character after a
+partner's move, but nothing scrolled with it, and the browser's scroll
+anchoring follows DOM elements, which a moved block loses. Both dispatch
+paths now apply state through `updateStateHoldingView`
+(`remote-view-hold.ts`). For a partner's batch that adds, removes or moves
+blocks, it notes the caret's screen y (or, with the caret off screen, the
+block in the middle of the view, found again by heading id), then corrects
+`scrollTop` synchronously and refines for up to 8 frames as skipped cards get
+real heights. Any wheel, touch, click or key ends it. Skipped for typing and
+formatting, the user's own undo, a local drag, and the paginated reader.
+
 ### Added: Refresh File Search Index (command) + re-scan on settings change
 
 The palette's file index (the out-of-process file-index service) only
