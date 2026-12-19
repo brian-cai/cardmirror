@@ -5,7 +5,7 @@
  * which position is held and by how much the view scrolls.
  */
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { TextSelection, type Transaction } from 'prosemirror-state';
+import { Plugin, TextSelection, type Transaction } from 'prosemirror-state';
 import type { EditorView } from 'prosemirror-view';
 import type { Node as PMNode } from 'prosemirror-model';
 import { LoroUndoPlugin, loroSyncPluginKey, loroUndoPluginKey, undo } from 'loro-prosemirror';
@@ -24,6 +24,7 @@ const VIEW_H = 400;
 const NAMES = Array.from({ length: 12 }, (_, i) => `Card${i}x`);
 let peers: LoroPeer[] = [];
 let scroller: HTMLElement;
+let ticks = false;
 let seen: Array<{ tr: Transaction; block: boolean }> = [];
 
 const rowOf = (d: PMNode, pos: number): number => d.resolve(pos).index(0);
@@ -72,6 +73,14 @@ beforeEach(async () => {
   flag.__CM_MOVABLE_LIST__ = true; // what a session sets
   peers = await createLoroPeers(docOf(...NAMES.map((n) => cardNode(n, [`${n} body`]))), 2, (doc) => [
     LoroUndoPlugin({ doc: doc as Parameters<typeof LoroUndoPlugin>[0]['doc'] }),
+    // Plugins that dispatch a meta-only tick from inside updateState.
+    new Plugin({
+      view: () => ({
+        update(view, prev) {
+          if (ticks && view.state.doc !== prev.doc) view.dispatch(view.state.tr.setMeta('tick', 1));
+        },
+      }),
+    }),
   ]);
   wire(peers[0]!.view);
   seen = [];
@@ -80,6 +89,7 @@ afterEach(() => {
   for (const p of peers) p.destroy();
   document.body.innerHTML = '';
   flag.__CM_MOVABLE_LIST__ = undefined;
+  ticks = false;
 });
 
 describe('a partner moving cards', () => {
@@ -115,6 +125,25 @@ describe('a partner moving cards', () => {
     await syncAll([b, a]);
     expect(screenY(a.view, 'Card6x body')).toBe(y);
     expect(a.view.state.selection.$head.parent.textContent).toBe('Card0x body');
+  });
+
+  it('survives plugin and presence ticks during and after the update', async () => {
+    const [a, b] = peers as [LoroPeer, LoroPeer];
+    ticks = true;
+    scroller.scrollTop = 350;
+    caretTo(a.view, 'Card5x body');
+    const y = screenY(a.view, 'Card5x body');
+    moveCard(b.view, 5, 1, 11);
+    await syncAll([b, a]);
+    expect(screenY(a.view, 'Card5x body')).toBe(y);
+    // A late layout shift (a card getting its real height) after a tick.
+    moveCard(b.view, 11, 1, 2);
+    a.import(b.exportAll());
+    await settle(1);
+    a.view.dispatch(a.view.state.tr.setMeta('presence', 1));
+    scroller.scrollTop += 40;
+    await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+    expect(screenY(a.view, 'Card5x body')).toBe(y);
   });
 
   it('lets the user scroll away from the held place', async () => {

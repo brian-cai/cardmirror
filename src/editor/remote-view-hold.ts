@@ -48,9 +48,15 @@ interface Hold {
   place: HeldPlace | null;
   /** Viewport y the held place must keep. */
   top: number;
-  /** The state the correction is for; any other state ends it. */
-  state: EditorState;
+  /** The document and caret the correction is for; a change of either ends
+   *  it. Not the state object: presence, spellcheck and plugin ticks replace
+   *  that constantly without moving anything. */
+  doc: PMNode;
+  head: number;
 }
+
+const stillFor = (h: Hold, state: EditorState): boolean =>
+  h.doc === state.doc && h.head === state.selection.head;
 
 const MAX_REFINE_FRAMES = 8;
 const TOLERANCE_PX = 1;
@@ -116,17 +122,18 @@ function capture(view: EditorView): Hold | null {
   const state = view.state;
   const running = active.get(view);
   // A burst: keep the original y, not one read halfway through a correction.
-  if (running && running.state === state) return running;
+  if (running && stillFor(running, state)) return running;
   const dom = view.dom as HTMLElement;
   if (!dom.isConnected || readerViewActive(view) || dragController.isActive()) return null;
   const scroller = nearestScroller(dom);
   if (!scroller) return null;
+  const at = { scroller, doc: state.doc, head: state.selection.head };
   const box = scroller.getBoundingClientRect();
   if (box.height <= 0) return null; // a hidden pane
   try {
     const caret = view.coordsAtPos(state.selection.head);
     if (caret.bottom > caret.top && caret.bottom > box.top && caret.top < box.bottom) {
-      return { scroller, place: null, top: caret.top, state };
+      return { ...at, place: null, top: caret.top };
     }
     const text = dom.getBoundingClientRect();
     const hit = view.posAtCoords({
@@ -134,7 +141,7 @@ function capture(view: EditorView): Hold | null {
       top: (box.top + box.bottom) / 2,
     });
     if (!hit) return null;
-    return { scroller, place: describePlace(state.doc, hit.pos), top: view.coordsAtPos(hit.pos).top, state };
+    return { ...at, place: describePlace(state.doc, hit.pos), top: view.coordsAtPos(hit.pos).top };
   } catch {
     return null; // no layout to measure
   }
@@ -153,9 +160,9 @@ function hold(view: EditorView, h: Hold): void {
 
   let left = MAX_REFINE_FRAMES;
   const step = (): void => {
-    if (active.get(view) !== h || view.isDestroyed || view.state !== h.state) return stop();
+    if (active.get(view) !== h || view.isDestroyed || !stillFor(h, view.state)) return stop();
     try {
-      const now = view.coordsAtPos(h.place ? h.place.pos : view.state.selection.head).top;
+      const now = view.coordsAtPos(h.place ? h.place.pos : h.head).top;
       if (Math.abs(now - h.top) >= TOLERANCE_PX) {
         scroller.scrollTop = anchoredScrollTop(scroller.scrollTop, h.top, now);
       }
@@ -173,10 +180,11 @@ function hold(view: EditorView, h: Hold): void {
 export function updateStateHoldingView(view: EditorView, tr: Transaction, next: EditorState): void {
   const before = isRemoteBlockChange(tr, view.state) ? capture(view) : null;
   view.updateState(next);
-  // A plugin's view may have dispatched from inside updateState.
-  if (!before || view.state !== next) return;
+  // A plugin's view may have dispatched from inside updateState: only an edit
+  // there makes the measured place stale.
+  if (!before || view.state.doc !== next.doc) return;
   const place = before.place
     ? describePlace(next.doc, findPlace(next.doc, before.place, tr.mapping))
     : null;
-  hold(view, { ...before, place, state: next });
+  hold(view, { ...before, place, doc: next.doc, head: view.state.selection.head });
 }
