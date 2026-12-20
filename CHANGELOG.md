@@ -5,6 +5,17 @@ changes in each release, written for users of the editor. For
 in-depth rationale and implementation context behind each entry,
 see `DETAILED_CHANGELOG.md`.
 
+## 1.21.4 — 2026-12-20
+
+### Fixed
+
+- **The search box and menus fit in small windows.** In a short window the
+  top search results were cut off above the window; the list now shrinks to
+  fit and scrolls. Right-click menus, including the navigation pane's long
+  one, scroll instead of running off the bottom, and no longer sit under
+  the Send / Receive buttons and the status bar. The ribbon's Doc and Card
+  menus also stay inside the window.
+
 ## 1.21.3 — 2026-12-19
 
 ### Fixed

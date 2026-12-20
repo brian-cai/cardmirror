@@ -95,8 +95,14 @@ export function openDocMenu(
   document.body.appendChild(menu);
 
   const rect = anchor.getBoundingClientRect();
-  menu.style.top = `${rect.bottom + 2}px`;
-  menu.style.left = `${rect.left}px`;
+  // Under the button, but inside the window: shifted left when it would pass
+  // the right edge, and scrolling when it is taller than the room below.
+  const top = rect.bottom + 2;
+  menu.style.top = `${top}px`;
+  menu.style.maxHeight = `${Math.max(120, window.innerHeight - top - 4)}px`;
+  menu.style.left = '0px'; // measure at full width, not squeezed by the edge
+  const maxLeft = window.innerWidth - menu.getBoundingClientRect().width - 4;
+  menu.style.left = `${Math.max(4, Math.min(rect.left, maxLeft))}px`;
 
   openMenuEl = menu;
   anchor.setAttribute('aria-expanded', 'true');

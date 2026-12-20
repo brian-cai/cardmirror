@@ -13,12 +13,14 @@
  *  - sideways-scroll: the dialog scrolls horizontally (text didn't wrap).
  *  - tiny-scroll:     a scroll area under 96 px tall: a list you can see
  *                     two rows of at a time.
+ *  - covered:         (popups) another part of the app is painted over a
+ *                     button / field that should be showing.
  *
  * Each violation names the element, so a CI failure says what to fix.
  */
 
 export interface Violation {
-  rule: 'off-screen' | 'unreachable' | 'cut-off' | 'spills-out' | 'sideways-scroll' | 'tiny-scroll';
+  rule: 'off-screen' | 'unreachable' | 'cut-off' | 'spills-out' | 'sideways-scroll' | 'tiny-scroll' | 'covered';
   element: string;
   detail: string;
 }
@@ -30,6 +32,33 @@ const TOL = 1; // sub-pixel rounding
 export function openDialogs(): HTMLElement[] {
   const all = [...document.querySelectorAll<HTMLElement>('[role="dialog"], [class*="-dialog"]')].filter(isShown);
   return all.filter((el) => !all.some((other) => other !== el && other.contains(el)));
+}
+
+/** Open menus and the search palette: not dialogs, but they must fit too. */
+export function openPopups(): HTMLElement[] {
+  return [...document.querySelectorAll<HTMLElement>('.pmd-qcs, .pmd-nav-context-menu, .pmd-doc-menu')].filter(isShown);
+}
+
+/** checkDialog, plus: nothing else in the app sits on top of the popup. */
+export function checkPopup(popup: HTMLElement): Violation[] {
+  const out = checkDialog(popup);
+  const p = popup.getBoundingClientRect();
+  for (const c of popup.querySelectorAll<HTMLElement>(CONTROL)) {
+    if (!isShown(c)) continue;
+    const r = c.getBoundingClientRect();
+    // Sample along the row: a pill can cover one end of it only.
+    for (const f of [0.1, 0.5, 0.9]) {
+      const x = r.left + r.width * f;
+      const y = r.top + r.height / 2;
+      if (x <= p.left || x >= p.right || y <= p.top || y >= p.bottom) continue;
+      const top = document.elementFromPoint(x, y);
+      if (top && !popup.contains(top)) {
+        out.push({ rule: 'covered', element: describe(c), detail: `under ${describe(top as HTMLElement)}` });
+        break;
+      }
+    }
+  }
+  return dedupe(out);
 }
 
 export function checkDialog(dialog: HTMLElement): Violation[] {

@@ -7,6 +7,19 @@ in each release, see `CHANGELOG.md`.
 
 ## Unreleased
 
+### Fixed: search palette and menus cut off in small windows
+
+The palette sat at `bottom: 6rem` with a 320px results list and no height
+cap, so under about 530px of window its top rows were off screen. It now
+drops toward the bottom edge as the window gets shorter, has a max height,
+and only the results list shrinks. `.pmd-nav-context-menu` (nav pane,
+text, link, image, spelling and ribbon right-click menus) is capped at the
+window's height and scrolls, and its z-index went from 50 to 1450: the
+ribbon, status bar and pills (200-220) were painting over its rows. The
+ribbon's Doc / Card menus cap their height at the room below the button and
+shift left at the right edge. The CI layout check now opens these popups,
+also at 600x360, and has a `covered` rule for things painted over them.
+
 ### Fixed: the view follows your place when a partner moves cards
 
 The binding already put the caret back on the same character after a

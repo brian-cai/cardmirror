@@ -9,7 +9,7 @@
  * coverage.ts. tests/editor/layout-coverage.test.ts fails while a dialog
  * class in style.css is in neither list.
  */
-import { checkDialog, openDialogs, type Violation } from './checks.js';
+import { checkDialog, checkPopup, openDialogs, openPopups, type Violation } from './checks.js';
 import { COVERED } from './coverage.js';
 import { pickSessionToJoin, type PastSession, type PastTeamRow, type RejoinCandidate, type TeamSessionRow } from '../../src/editor/collab/rejoin-picker.js';
 import { alertDialog, confirmDialog, promptForChoice, promptForRouteChoice, promptForText } from '../../src/editor/text-prompt.js';
@@ -19,6 +19,9 @@ import { pickRecipient } from '../../src/editor/pairing/send-to-recipient.js';
 import { openAddRelayDialog } from '../../src/editor/collab/relay-add-ui.js';
 import { promptSendCustom } from '../../src/editor/pairing/send-custom-ui.js';
 import { settings } from '../../src/editor/settings.js';
+import { showNavContextMenu } from '../../src/editor/nav-panel.js';
+import { quickCardSearchUI } from '../../src/editor/quick-card-search-ui.js';
+import { openDocMenu } from '../../src/editor/doc-menu-ui.js';
 
 const DAY = 86_400_000;
 const NOW = Date.UTC(2026, 10, 12, 18);
@@ -140,8 +143,56 @@ for (const tab of visibleCategoryTabs()) {
   SCENARIOS[`settings-${tab.id}`] = () => openSettings({ category: tab.id });
 }
 
+/** Right-click at `fy` of the way down the window, with the outline's longest menu. */
+function navMenu(fy: number): void {
+  const menu = document.createElement('div');
+  menu.className = 'pmd-nav-context-menu pmd-nav-pane-menu';
+  const labels = [
+    'Select 2 headings and contents', 'Cut 2 headings and contents', 'Copy 2 headings and contents', 'Delete 2 headings and contents', '-',
+    'Alphabetize 2 headings', '-',
+    'Create live view of heading', 'Create linked copy of heading', '-',
+    ...[2, 3, 4].map((n) => `Expand selected headings to heading level ${n}`), '-',
+    ...[1, 2, 3, 4].map((n) => `Show heading level ${n}`), '-',
+    'Text size: bigger (now 110%)', 'Text size: smaller', 'Text size: reset to 100%', 'Nav pane settings\u2026',
+  ];
+  showNavContextMenu(
+    menu,
+    120,
+    window.innerHeight * fy,
+    labels.map((label) => (label === '-' ? { kind: 'separator' } : { kind: 'item', label, action: () => {} })),
+  );
+}
+
+/** Menus and the search palette. These also run in a very short window
+ *  (scripts/layout-check.cjs, size "short"). */
+Object.assign(SCENARIOS, {
+  'popup-search': () =>
+    quickCardSearchUI.open({ view: null, paneEl: null, runCommand: () => {}, openFilePath: () => {}, initialQuery: 'se' }),
+  'popup-nav-menu-top': () => navMenu(0.1),
+  'popup-nav-menu-bottom': () => navMenu(0.9),
+  'popup-ribbon-menu': () => {
+    const anchor = document.createElement('button');
+    anchor.style.cssText = `position:fixed;top:90px;left:${window.innerWidth - 60}px;width:50px;height:24px`;
+    anchor.className = 'layout-harness-anchor';
+    document.querySelector('.layout-harness-anchor')?.remove();
+    document.body.appendChild(anchor);
+    openDocMenu(
+      anchor,
+      null,
+      ['Cleanup', 'Convert', 'Cites', 'Numbering'].map((title) => ({
+        title,
+        items: Array.from({ length: 5 }, (_, i) => ({ label: `${title}: a menu command ${i + 1}`, run: () => {} })),
+      })),
+    );
+  },
+});
+
 function closeAll(): number {
   closeSettings();
+  quickCardSearchUI.close();
+  // Menus close on a press outside them.
+  document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+  document.body.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }));
   for (let i = 0; i < 5; i++) {
     const open = openDialogs();
     if (!open.length) break;
@@ -153,7 +204,7 @@ function closeAll(): number {
   for (const el of document.querySelectorAll<HTMLElement>('[class*="-overlay"]')) {
     if (!el.hidden && getComputedStyle(el).display !== 'none') el.remove();
   }
-  return openDialogs().length;
+  return openDialogs().length + openPopups().length;
 }
 
 const frame = () => new Promise<void>((r) => requestAnimationFrame(() => r()));
@@ -164,9 +215,15 @@ async function run(name: string): Promise<{ dialogs: string[]; violations: Viola
   if (left) throw new Error(`${left} dialog(s) still open before ${name}`);
   const open = SCENARIOS[name];
   if (!open) throw new Error(`no scenario ${name}`);
+  // Menus open over a document (ribbon, status bar), not over the home screen.
+  document.documentElement.classList.toggle('pmd-home-active', !name.startsWith('popup-'));
+  for (const home of document.querySelectorAll<HTMLElement>('.pmd-home-screen')) {
+    home.style.display = name.startsWith('popup-') ? 'none' : '';
+  }
   open();
   const deadline = performance.now() + 5000;
-  while (!openDialogs().length) {
+  const shown = () => [...openDialogs(), ...openPopups()];
+  while (!shown().length) {
     if (performance.now() > deadline) throw new Error(`${name}: no dialog opened`);
     await frame();
   }
@@ -176,9 +233,10 @@ async function run(name: string): Promise<{ dialogs: string[]; violations: Viola
   await frame();
   await frame();
   const dialogs = openDialogs();
+  const popups = openPopups();
   return {
-    dialogs: dialogs.map((d) => [...d.classList].join(' ')),
-    violations: dialogs.flatMap(checkDialog),
+    dialogs: [...dialogs, ...popups].map((d) => [...d.classList].join(' ')),
+    violations: [...dialogs.flatMap(checkDialog), ...popups.flatMap(checkPopup)],
   };
 }
 
