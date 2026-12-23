@@ -18,6 +18,7 @@
 import type { PendingJoinRequest } from './team-sessions.js';
 import { tournamentModeOn } from '../tournament-mode.js';
 import { showToast } from '../toast.js';
+import { mirrorHiddenToBodyClass } from '../visibility-classes.js';
 
 export interface JoinRequestHandlers {
   approve(req: PendingJoinRequest): Promise<void>;
@@ -51,6 +52,9 @@ function element(): HTMLElement | null {
   el.setAttribute('aria-live', 'polite');
   el.hidden = true;
   document.body.appendChild(el);
+  // Moves the relay strip above this card (style.css). A class, because a
+  // body:has([hidden]) rule re-styles the whole document (visibility-classes.ts).
+  mirrorHiddenToBodyClass(el, 'pmd-join-requests-open');
   return el;
 }
 

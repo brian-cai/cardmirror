@@ -18242,7 +18242,7 @@ html.pmd-frame-shared-off:not(.pmd-frame-speech-off) .pmd-qcs-row-speech.pmd-qcs
 }
 /* A join-request card is up at the bottom right: the bar moves above it
    rather than under it (a half-width window has room for only one). */
-body:has(.pmd-team-join-requests-card:not([hidden])) .pmd-relay-down {
+body.pmd-join-requests-open .pmd-relay-down {
   bottom: calc(var(--status-bar-height) + 64px);
 }
 .pmd-relay-down-link {
