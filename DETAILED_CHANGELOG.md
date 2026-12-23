@@ -7,6 +7,16 @@ in each release, see `CHANGELOG.md`.
 
 ## Unreleased
 
+### Added: upstream 1.19.0–1.20.2 features
+
+Cherry-picked individually, with each upstream commit named in the commit
+message. The local cite model's files are pinned by SHA-256 and downloaded
+only on request (`apps/desktop/src/cite-model/`). Not taken: Round Mode,
+Downfile, theme colors and the custom title bar (pending a decision), inbox
+mirroring (needs a relay endpoint this build's relay does not have), the
+between-editions launch handoff, home screen tips and greeting, and the
+Windows ARM64 installer.
+
 ### Fixed: session undo of moves, hollow list slots, unreadable rooms
 
 Ported from upstream 1.19.0 onto this build's binding by a three-way merge

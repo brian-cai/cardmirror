@@ -5,6 +5,37 @@ changes in each release, written for users of the editor. For
 in-depth rationale and implementation context behind each entry,
 see `DETAILED_CHANGELOG.md`.
 
+## 1.22.0 — 2026-12-23
+
+Features from the original CardMirror's 1.19.0–1.20.2.
+
+### Added
+
+- **Format cites on your own computer (desktop).** Format Cite and Reformat
+  Every Cite can use a small model that runs on your computer instead of an
+  online AI service. Turn on "Use a local model for cites" in Settings →
+  Comments & AI, then download it. The first download is about 2 GB, and it
+  uses about 2.5 GB of memory while loaded. Thanks to Tyler Vergho
+  (@tvergho) for training it.
+- **Leave and End buttons for a co-editing session**, in the Send menu. A
+  host can now leave without ending the session for everyone else.
+- **Long headings in the nav pane.** Settings → Appearance: cut off the end
+  (as before), cut off the middle, or wrap onto more lines.
+- **Recent exports.** Send, read, marked and custom copies get their own list
+  on the home screen, so they no longer push your working files off Recent.
+- **Remove one file from Recent or Recent exports** with the ✕ on its row.
+- **Choose the keys held to drag from the page**, in Settings → Keyboard.
+
+### Changed
+
+- **Recent follows what you save, not only what you open.**
+- **Session invitations in the Inbox have a cleaner layout.**
+
+### Fixed
+
+- **The "Thinking…" pill sat at the top of the editor** when the shelf was
+  hidden. It now stays by your selection.
+
 ## 1.21.5 — 2026-12-23
 
 Fixes from the original CardMirror's 1.19.0–1.21.1, adapted to this build.
