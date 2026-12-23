@@ -6,6 +6,7 @@ import type { EditorView } from 'prosemirror-view';
 import { LoroUndoPlugin, loroSyncPluginKey, loroUndoPluginKey } from 'loro-prosemirror';
 import { createUndoGuard } from './undo-guard.js';
 import { showToast } from '../toast.js';
+import { confirmDialog } from '../text-prompt.js';
 import { surfaceError } from '../error-surface.js';
 import { warmCausalMarkIndex } from './causal-mark-heal.js';
 import { clearNotice, postNotice } from '../status-notices.js';
@@ -30,6 +31,19 @@ import { adoptSharedTitle, sessionDocTitle, sessionLabel, sharedStartedBy } from
 import { settings } from '../settings.js';
 import { startTeamWatch } from './collab-team-listing.js';
 import { teardownPolicy, type TeardownReason } from './collab-session-policy.js';
+
+/** The largest reorder (in moves) a session can undo. A multi-move edit
+ *  is one undo step per move, and undoing it costs more than linearly:
+ *  upstream measured an Alphabetize of 100 shuffled cards undoing in
+ *  0.3 s, 200 in 1.2 s, 300 in about 5 s and 400 in 14 s, with the editor
+ *  frozen throughout. A larger reorder asks first and is not recorded
+ *  for undo. */
+export const SESSION_MAX_REORDER_MOVES = 300;
+/** How many undo steps a session keeps (Loro's default is 100). Above
+ *  the reorder ceiling by the old default, so a full-size reorder stays
+ *  undoable through the next hundred steps instead of losing its first
+ *  moves to the very next edit. */
+export const SESSION_UNDO_STEPS = SESSION_MAX_REORDER_MOVES + 100;
 
 export let presenceTimer: ReturnType<typeof setInterval> | null = null;
 
@@ -210,6 +224,7 @@ export function installSeams(
   notifyCollabCopresenceChange();
   const undoManager = new UndoManager(session.loroDoc, {
     excludeOriginPrefixes: [COMMENTS_COMMIT_ORIGIN, META_COMMIT_ORIGIN],
+    maxUndoSteps: SESSION_UNDO_STEPS,
   });
   // Container-safe undo: an undo/redo that would delete a container a
   // partner edited since is reversed and explained (see undo-guard.ts).
@@ -218,6 +233,18 @@ export function installSeams(
     undoManager,
     getView: () => (deps.getViewForUid?.(ownerUid) ?? null) ?? deps.getView(),
     onBlocked: (message) => showToast(message),
+    maxGroupMoves: SESSION_MAX_REORDER_MOVES,
+    confirmLargeReorder: (moves, max, proceed) => {
+      void confirmDialog(
+        `This reorder moves ${moves} items. A co-editing session can undo at most ${max} at once, ` +
+          'so Undo will not be able to reverse it.',
+        { title: 'Reorder too large to undo', okLabel: 'Reorder anyway', cancelLabel: 'Cancel' },
+      ).then((ok) => {
+        if (ok && !proceed()) {
+          showToast('The document changed while you were deciding. Run the reorder again.');
+        }
+      });
+    },
   });
   registerCollabPluginSource({
     ownerUid,

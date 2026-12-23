@@ -7,6 +7,7 @@
 
 import { relayDeclinedWithDetail } from '../relay-decline.js';
 import { RoomsError, roomsErrorDetail } from './room-client.js';
+import { UnreadableRoomError, UNREADABLE_ROOM_MESSAGE } from './room-readable.js';
 
 /** The plain sentence for a relay that didn't answer (network error,
  *  timeout, 5xx, rate limit). */
@@ -27,6 +28,7 @@ const RAW_ROOMS_MESSAGE = /^rooms request failed: \d+$/;
  *  ask the coach). An unreachable relay gets one plain sentence; the raw
  *  status stays in the console. */
 export function relayFailureMessage(err: unknown, opts: { initiating: boolean; verb: string }): string {
+  if (err instanceof UnreadableRoomError) return UNREADABLE_ROOM_MESSAGE;
   if (err instanceof RoomsError && err.status === 401) {
     // A custom relay's own reason (its install limit, refusing a room
     // create or stream) is shown whole rather than "credentials rejected".

@@ -26,6 +26,7 @@ import { sessionCallbacks } from './collab-session-callbacks.js';
 import { relayFailureMessage, resumeFailure, roomIsGone, roomsStatus, sessionRelayPlan } from './collab-session-policy.js';
 import { installSeams, teardownFor } from './collab-seams.js';
 import { adoptSharedTitle } from './collab-titles.js';
+import { assertRoomRendered, UnreadableRoomError } from './room-readable.js';
 
 /** A session lives on one relay: switch to it first when it's elsewhere.
  *  False when it can't be (not saved here, or the user said no). Untagged
@@ -225,6 +226,9 @@ export async function joinSessionWithCodeInner(
       sessRef.commentsSync.pull();
       adoptSharedTitle(deps, session);
       session.start();
+      // Still under the veil: no keystroke can reach the editor before
+      // this has decided whether the editor is showing the room.
+      await assertRoomRendered(session.loroDoc);
     } finally {
       // FIFO with the binding's own setTimeout(0) init — see the host
       // flow's finally for why this is a timeout, not an await.
@@ -248,6 +252,9 @@ export async function joinSessionWithCodeInner(
     return true;
   } catch (err) {
     if (sessRef) void teardownFor(sessRef, 'join-failed').catch((e) => surfaceError('collab teardown', e));
+    // The editor is not showing the room: take the binding out of it too,
+    // so nothing typed here can be written toward the room.
+    if (err instanceof UnreadableRoomError) deps.refreshPlugins();
     if (err instanceof JoinCancelledError) {
       showToast('Join cancelled');
       return false;
@@ -386,6 +393,7 @@ export async function resumeSessionFlowInner(
     sessRef.commentsSync.pull();
     adoptSharedTitle(deps, session);
     session.start();
+    await assertRoomRendered(session.loroDoc);
     sessRef.lastStatus = { connected: false, queuedUpdates: session.queuedUpdates };
     updateChip({ connected: false, queuedUpdates: session.queuedUpdates });
     showToast(record.role === 'spectator' ? 'Watching again — catching up' : 'Session resumed — syncing');
@@ -405,6 +413,7 @@ export async function resumeSessionFlowInner(
     } else if (ended) {
       void deleteRecentRoom(roomId).catch((e) => surfaceError('collab recent rooms', e));
     }
+    if (err instanceof UnreadableRoomError) deps.refreshPlugins(); // see the join flow
     showToast(maybeElsewhere
       ? 'This session wasn’t found on this relay. If it was on another relay, switch to that one and resume again.'
       : relayFailureMessage(err, { initiating: false, verb: 'resume' }));
