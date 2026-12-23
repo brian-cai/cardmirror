@@ -7,6 +7,34 @@ in each release, see `CHANGELOG.md`.
 
 ## Unreleased
 
+### Fixed: session undo of moves, hollow list slots, unreadable rooms
+
+Ported from upstream 1.19.0 onto this build's binding by a three-way merge
+of the patched `loro-prosemirror` dist. Loro's UndoManager cannot undo a step
+holding two moves, so each move of a sync is its own commit and the group is
+popped in one keypress (300-move ceiling, 400 steps kept). Undoing a move of
+an item a partner deleted leaves a nameless map in the list; the binding
+skips it and the undo guard deletes it between steps. `init` checks that a
+sample of the room's text reached the editor, and otherwise never writes to
+that room (`room-readable.ts`); join and resume back out. The equal-document
+shortcut for hosts runs after that check.
+
+### Fixed: outline and heavy updates during co-editing
+
+`foldSyncedHeadings` folds only the headings a partner's transaction carried
+and leaves painting to the debounced update; it keeps this build's
+skip-if-unchanged render. A burst containing a partner's edit has a 1 s
+maximum wait; your own typing still waits for a pause. Outline actions look
+the heading up by id when a row is stale.
+
+### Fixed: whole-document restyle on every show/hide
+
+`body:has(… [hidden])` rules made Chromium restyle the document whenever any
+element's `hidden` changed. The comments column and this build's join-requests
+card now mirror onto body classes (`visibility-classes.ts`), and a test keeps
+such rules out of the stylesheet. Upstream's palette-placement fix was not
+taken: this build already keeps the palette on screen.
+
 ### Fixed: search palette and menus cut off in small windows
 
 The palette sat at `bottom: 6rem` with a 320px results list and no height

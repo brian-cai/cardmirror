@@ -5,6 +5,42 @@ changes in each release, written for users of the editor. For
 in-depth rationale and implementation context behind each entry,
 see `DETAILED_CHANGELOG.md`.
 
+## 1.21.5 — 2026-12-23
+
+Fixes from the original CardMirror's 1.19.0–1.21.1, adapted to this build.
+Thanks to Ethan Wu (@EthanWu1), Jaydewg and Truf.
+
+### Changed
+
+- **Search ranks an exact phrase first.** Searching for "nuclear war" now
+  puts "Escalation to nuclear war" above "War with Russia goes nuclear".
+
+### Fixed
+
+- **Co-editing: undoing a drag could empty the session for people joining
+  later.** If you moved a card, a partner deleted it, and you pressed undo,
+  the next person to join got a blank document, and their first edit could
+  replace everyone's copy with it. CardMirror also now refuses to open a
+  session it can't display, instead of risking overwriting it.
+- **Co-editing: undoing Alphabetize or a section drag could lose cards or
+  crash the session.** One undo now reverses the whole reorder. Moving more
+  than 300 items at once asks first, because undo can't reverse that many.
+- **Deleting from the outline could remove the wrong section while
+  co-editing**, if a partner had just deleted or moved that heading.
+- **Smoother typing while a partner types** in a large shared document. The
+  outline, word count and comments now also catch up about once a second
+  instead of waiting for your partner to pause.
+- **Showing or hiding a menu or panel no longer slows down with a large
+  document open.**
+- **Tags and headings from Word no longer come in styled as cites or
+  emphasis.**
+- **"Highlight underlined text only" now highlights underlined punctuation**,
+  such as quotation marks and percent signs.
+- **Reading view no longer leaves its page arrows and page counter behind**
+  when you close or switch documents.
+- **Companion apps no longer lose CardMirror when a second copy starts.**
+- **Select Speech Document could get stuck open** when asked for twice.
+
 ## 1.21.4 — 2026-12-20
 
 ### Fixed
