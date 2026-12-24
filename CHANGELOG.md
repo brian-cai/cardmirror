@@ -5,6 +5,24 @@ changes in each release, written for users of the editor. For
 in-depth rationale and implementation context behind each entry,
 see `DETAILED_CHANGELOG.md`.
 
+## 1.23.0 — 2026-12-24
+
+### Added
+
+- **Theme colors.** Tint the app with up to three colors of your own, in
+  light or dark mode: Settings → Appearance → Theme & chrome. Pick a preset
+  or drag a color. The first color tints the toolbars and panels, a second
+  becomes the color of buttons, and with two or three the ribbon and status
+  bar fade between them. Text stays readable whatever you pick. Your
+  document stays white unless you turn on "Apply theme to the document
+  area", and highlight colors don't change. "Default colors" goes back to
+  the usual look. From the original CardMirror, by Truf.
+
+### Changed
+
+- **Resetting a color override** (Settings → Accessibility) now goes back to
+  your theme colors, if you have any.
+
 ## 1.22.3 — 2026-12-24
 
 Features from the original CardMirror's 1.19.0–1.20.2.

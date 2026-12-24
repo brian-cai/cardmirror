@@ -7,6 +7,14 @@ in each release, see `CHANGELOG.md`.
 
 ## Unreleased
 
+### Added: theme colors (upstream 6f7f6908)
+
+- `app-theme.ts` generates the chrome tokens in OKLCH from one to three
+  seeds, with a contrast floor on text; `applyColorTokens` in `index.ts`
+  writes override, else generated, else nothing. `appTheme` is on the
+  settings-import allowlist. The custom title bar (upstream 65d0210d,
+  56ddc460) waits on the `title-bar` branch for a try on Windows.
+
 ### Changed: filter box in Join or rejoin a session
 
 - `rejoin-picker.ts`: `.pmd-rejoin-filter`, separate from the code box (whose
@@ -25,7 +33,7 @@ in each release, see `CHANGELOG.md`.
 Cherry-picked individually, with each upstream commit named in the commit
 message. The local cite model's files are pinned by SHA-256 and downloaded
 only on request (`apps/desktop/src/cite-model/`). Not taken: Round Mode,
-Downfile, theme colors and the custom title bar (pending a decision), inbox
+Downfile, inbox
 mirroring (needs a relay endpoint this build's relay does not have), the
 between-editions launch handoff, home screen tips and greeting, and the
 Windows ARM64 installer.
