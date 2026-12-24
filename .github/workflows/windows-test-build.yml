@@ -1,0 +1,41 @@
+name: Windows test build
+
+# A Windows installer to try by hand before a release: built on every push to
+# the `title-bar` branch, or from the Actions tab once this file is on the
+# default branch. Publishes nothing; the .exe is an artifact on the run page.
+
+on:
+  push:
+    branches: [title-bar]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build Windows installer
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+      - run: npm ci
+      - run: npm --prefix apps/desktop ci
+      - name: Bake relay token into the build
+        # As in release.yml; the token is only light gating and never committed.
+        env:
+          PAIRING_TOKEN: ${{ secrets.PAIRING_TOKEN }}
+        run: node apps/desktop/scripts/inject-relay-token.cjs
+      - name: Build desktop installer
+        shell: bash
+        run: npm --prefix apps/desktop run dist -- --publish never
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: cardmirror-windows-exe
+          path: apps/desktop/release/*.exe
+          if-no-files-found: error
+          retention-days: 14
