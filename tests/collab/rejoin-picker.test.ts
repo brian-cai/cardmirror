@@ -357,3 +357,67 @@ describe('past sessions: this machine and the team (2026-12-07)', () => {
     expect(await pending).toBeNull();
   });
 });
+
+describe('the filter box', () => {
+  const names = (): string[] =>
+    [...document.querySelectorAll<HTMLElement>('.pmd-rejoin-row')]
+      .filter((r) => !r.hidden)
+      .map((r) => r.querySelector('.pmd-rejoin-card-name')!.textContent!);
+  const row = (roomId: string, title: string, people: string[]) => ({
+    roomId,
+    shareCode: `cmshare2.${roomId}`,
+    guestPass: null,
+    role: 'participant' as const,
+    title,
+    kind: 'left' as const,
+    at: Date.now(),
+    details: { startedBy: 'Sam', people, usedFrom: 1, usedTo: 2, savedAt: null },
+  });
+  const type = (sel: string, v: string): void => {
+    const el = document.querySelector<HTMLInputElement>(sel)!;
+    el.focus();
+    el.value = v;
+    el.dispatchEvent(new Event('input', { bubbles: true }));
+  };
+  const esc = (): void => {
+    document.activeElement!.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+  };
+
+  it('matches words in any order, accents aside, and people the row cuts off', async () => {
+    const p = pickSessionToJoin([
+      row('a', 'Warming Aff', ['Ana', 'Ben', 'Cy', 'Di', 'Jos\u00e9']),
+      row('b', 'Politics DA', ['Ana']),
+    ]);
+    type('.pmd-rejoin-filter', 'aff warming');
+    expect(names()).toEqual(['Warming Aff']);
+    type('.pmd-rejoin-filter', 'jose');
+    expect(names()).toEqual(['Warming Aff']);
+    type('.pmd-rejoin-filter', 'ana');
+    expect(names()).toHaveLength(2);
+    const none = document.querySelector<HTMLElement>('.pmd-rejoin-no-match')!;
+    expect(none.hidden).toBe(true);
+    type('.pmd-rejoin-filter', 'zzz');
+    expect(names()).toEqual([]);
+    expect(none.hidden).toBe(false);
+    expect(none.textContent).toContain('zzz');
+    // Esc clears the filter first, then closes.
+    esc();
+    expect(names()).toHaveLength(2);
+    esc();
+    await expect(p).resolves.toBeNull();
+  });
+
+  it('works beside a pasted code, and is hidden with nothing to filter', async () => {
+    const p = pickSessionToJoin([row('a', 'Warming Aff', []), row('b', 'Politics DA', [])]);
+    type('.pmd-rejoin-input', 'cmview1.abc');
+    expect(names()).toHaveLength(2);
+    type('.pmd-rejoin-filter', 'politics');
+    expect(names()).toEqual(['Politics DA']);
+    document.querySelector<HTMLButtonElement>('.pmd-route-cancel')!.click();
+    await p;
+    const q = pickSessionToJoin([]);
+    expect(document.querySelector<HTMLElement>('.pmd-rejoin-filterbar')!.hidden).toBe(true);
+    document.querySelector<HTMLButtonElement>('.pmd-route-cancel')!.click();
+    await q;
+  });
+});

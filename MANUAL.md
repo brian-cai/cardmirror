@@ -2029,8 +2029,9 @@ paste into: paste and press Enter to join a new session. Below it are the
 sessions you can get back into: saved copies (the same ones as the home
 screen's Sessions list; rejoining syncs your offline edits) and sessions you
 left in the last week, while they are still running. Click one to rejoin. The
-✕ on a left session forgets it. Typing in the box searches every list by
-session name, who started it and who was in it.
+✕ on a left session forgets it. **Filter sessions** narrows every list as you
+type, by session name, who started it, who was in it or when; several words
+match in any order. Esc clears it.
 
 **Past sessions** (desktop) lists every session from the last 30 days (6
 months with Settings → Collaboration → **Keep past sessions for 6 months**)
@@ -3009,8 +3010,7 @@ automatically** toggle in Settings → General → About this install;
 installed via the AUR update with `yay -Syu`.
 
 **Going to a tournament?** Turn on **Tournament mode** (Settings →
-General → About this install, the **Tournament mode** chip in the status
-bar, or **Tournament Mode** in the command bar). For one week it turns
+General → About this install, or **Tournament Mode** in the command bar). For one week it turns
 off automatic update checks and downloads, the Wednesday update reminder
 and the pulsing update pill, the name reminder, the "relay isn't
 answering" bar, relay notices, "Added teammates" messages, and the sound

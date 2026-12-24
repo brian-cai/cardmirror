@@ -2430,7 +2430,7 @@ function buildInstallInfoSection(): HTMLElement {
     pauseBtn.className = 'pmd-install-info-btn';
     const pauseDesc = document.createElement('div');
     pauseDesc.className = 'pmd-update-pause-desc';
-    pauseDesc.textContent = `Going to a tournament? For one week this turns off: ${TOURNAMENT_MODE_SILENCES} Also in the command palette (Tournament Mode) and the status bar.`;
+    pauseDesc.textContent = `Going to a tournament? For one week this turns off: ${TOURNAMENT_MODE_SILENCES} Also in the command palette (Tournament Mode).`;
     const renderPause = (): void => {
       if (tournamentModeOn()) {
         pauseStatus.textContent = `Tournament mode is on until ${tournamentModeEndText()}.`;

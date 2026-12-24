@@ -7,6 +7,19 @@ in each release, see `CHANGELOG.md`.
 
 ## Unreleased
 
+### Changed: filter box in Join or rejoin a session
+
+- `rejoin-picker.ts`: `.pmd-rejoin-filter`, separate from the code box (whose
+  text still filters when it isn't a code). `matchesSessionFilter` needs every
+  word, in any order, accents dropped; rows also match people their line cuts
+  to "and N others". A `cmview1` code no longer counts as a search.
+
+### Removed: Tournament mode status-bar chip
+
+- `#tournament-chip`, its styles and `initTournamentChip` /
+  `renderTournamentChip` are gone. The setting (`updateChecksPausedUntil`),
+  the Settings → General switch and the `toggleTournamentMode` command stay.
+
 ### Added: upstream 1.19.0–1.20.2 features
 
 Cherry-picked individually, with each upstream commit named in the commit

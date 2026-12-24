@@ -1154,12 +1154,6 @@ async function confirmUpdateRestart(s: { version: string }): Promise<boolean> {
 }
 startTimerQuietWatch();
 startTournamentModeWatch();
-{
-  const tournamentChipEl = document.getElementById('tournament-chip') as HTMLButtonElement | null;
-  if (tournamentChipEl) {
-    void import('./tournament-mode-ui.js').then((m) => m.initTournamentChip(tournamentChipEl));
-  }
-}
 // The title bar names the build (BCai's build) from the first paint, before
 // any doc sets it (index.html's <title> is shared with Lite).
 if (document.title === 'CardMirror') document.title = windowTitle(null);

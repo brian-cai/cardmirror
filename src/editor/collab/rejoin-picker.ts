@@ -22,7 +22,8 @@
  *
  * Past sessions are this machine's history files plus, on a relay that
  * keeps them, every session the team listed that has ended (who started
- * it, who was in it, when). A "Started by" filter narrows every list.
+ * it, who was in it, when). A filter box (name, people, date, relay) and a
+ * "Started by" choice narrow every list.
  */
 
 import { relativeTime } from '../disk-conflict.js';
@@ -345,10 +346,11 @@ export function fileLine(d: Pick<SessionDetails, 'fileName' | 'savedAt'>): strin
 
 /** A row's body: the name first and largest, then who started it, then
  *  who was in it, then when and the local file. Lines with nothing to
- *  say are left out. Returns the text the search box matches. */
+ *  say are left out. Returns the text the filter matches; `everyone` adds
+ *  names the people line cuts to "and 2 others". */
 function fillSessionBody(
   body: HTMLElement,
-  o: { title: string; chip?: string; startedBy?: string; people?: string; when?: string; extra?: string },
+  o: { title: string; chip?: string; startedBy?: string; people?: string; when?: string; extra?: string; everyone?: readonly string[] },
 ): string {
   const top = document.createElement('span');
   top.className = 'pmd-rejoin-card-top';
@@ -376,7 +378,7 @@ function fillSessionBody(
   line('pmd-rejoin-card-meta', o.people);
   line('pmd-rejoin-card-meta', o.when);
   line('pmd-rejoin-card-meta', o.extra);
-  return [o.title, o.startedBy, o.people, o.when, o.extra].filter(Boolean).join(' ').toLowerCase();
+  return [o.title, o.startedBy, o.people, o.when, o.extra, ...(o.everyone ?? [])].filter(Boolean).join(' ');
 }
 
 const roleChip = (role: SessionRole | undefined): string | undefined =>
@@ -403,7 +405,16 @@ function describe(c: RejoinCandidate): string {
 }
 
 /** Typed text that is a code or link, not a search. */
-const looksLikeCode = (t: string): boolean => /^cmshare|#|^https?:/i.test(t.trim());
+const looksLikeCode = (t: string): boolean => /^cmshare|^cmview|#|^https?:/i.test(t.trim());
+
+/** Lower case, accents dropped, so "jose" finds "Jos\u00e9". */
+const fold = (s: string): string => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+
+/** Whether a row's text has every word of `query`, in any order. */
+export function matchesSessionFilter(text: string, query: string): boolean {
+  const hay = fold(text);
+  return fold(query).split(/\s+/).every((w) => hay.includes(w));
+}
 
 /** The dialog. Resolves with a session to rejoin, the text entered in the
  *  box, or null on cancel. With no candidates it is just the box. */
@@ -445,7 +456,7 @@ export function pickSessionToJoin(
     const input = document.createElement('input');
     input.type = 'text';
     input.className = 'pmd-text-prompt-input pmd-rejoin-input';
-    input.placeholder = 'Paste a session code or invite link, or type to search';
+    input.placeholder = 'Paste a session code or invite link';
     input.setAttribute('aria-label', 'Session code or invite link');
     input.autocomplete = 'off';
     input.spellcheck = false;
@@ -460,9 +471,24 @@ export function pickSessionToJoin(
       else input.focus();
     };
     join.addEventListener('click', submit);
-    // Typing (not a code) filters every list below by name, people and
-    // relay; "Started by" narrows them to one person's sessions.
+    // The filter box narrows every list below by name, people, date and
+    // relay (words typed in the code box count too); "Started by" narrows
+    // them to one person's sessions.
     const myName = settings.get('pairingDisplayName');
+    const filterBar = document.createElement('div');
+    filterBar.className = 'pmd-rejoin-filterbar';
+    const filter = document.createElement('input');
+    filter.type = 'text';
+    filter.className = 'pmd-text-prompt-input pmd-rejoin-filter';
+    filter.placeholder = 'Type to filter sessions';
+    filter.setAttribute('aria-label', 'Filter sessions');
+    filter.autocomplete = 'off';
+    filter.spellcheck = false;
+    filterBar.appendChild(filter);
+    const noMatch = document.createElement('div');
+    noMatch.className = 'pmd-rejoin-no-match';
+    noMatch.setAttribute('role', 'status');
+    noMatch.hidden = true;
     const starterBar = document.createElement('div');
     starterBar.className = 'pmd-rejoin-starter';
     starterBar.hidden = true;
@@ -471,13 +497,20 @@ export function pickSessionToJoin(
     starterSel.setAttribute('aria-label', 'Started by');
     starterBar.appendChild(starterSel);
     const applyFilter = (): void => {
-      const t = input.value.trim().toLowerCase();
-      const q = t && !looksLikeCode(t) ? t : '';
+      const typed = input.value.trim();
+      const q = `${looksLikeCode(typed) ? '' : typed} ${filter.value}`.trim();
       const who = starterSel.value;
+      let shown = 0;
+      let total = 0;
       for (const el of dialog.querySelectorAll<HTMLElement>('.pmd-rejoin-row')) {
         el.hidden =
-          (q !== '' && !(el.dataset['search'] ?? '').includes(q)) || (who !== '' && el.dataset['starter'] !== who);
+          (q !== '' && !matchesSessionFilter(el.dataset['search'] ?? '', q)) ||
+          (who !== '' && el.dataset['starter'] !== who);
+        total++;
+        if (!el.hidden) shown++;
       }
+      noMatch.hidden = total === 0 || shown > 0;
+      noMatch.textContent = noMatch.hidden ? '' : q ? `No sessions match \u201c${q}\u201d.` : 'No sessions match.';
       for (const g of dialog.querySelectorAll<HTMLElement>('.pmd-rejoin-group')) {
         g.hidden = [...g.querySelectorAll<HTMLElement>('.pmd-rejoin-row')].every((r) => r.hidden);
       }
@@ -513,21 +546,25 @@ export function pickSessionToJoin(
         .forEach(([k, v]) => add(k, `Started by ${v.label} (${v.n})`));
       starterSel.value = counts.has(keep) ? keep : '';
       starterBar.hidden = counts.size < 2 && !starterSel.value;
+      filterBar.hidden = !filter.value && !dialog.querySelector('.pmd-rejoin-row');
     };
     const markStarter = (el: HTMLElement, name: string | undefined): void => {
       el.dataset['starter'] = starterKey(name, myName);
       if (name) el.dataset['starterName'] = name.trim();
     };
     input.addEventListener('input', applyFilter);
+    filter.addEventListener('input', applyFilter);
     starterSel.addEventListener('change', applyFilter);
     entry.appendChild(join);
     dialog.appendChild(entry);
-    dialog.appendChild(starterBar);
+    filterBar.appendChild(starterBar);
+    dialog.appendChild(filterBar);
 
     // The lists share one scrolling body between the box and the footer, so
     // the dialog never grows past the window and Cancel stays on screen.
     const body = document.createElement('div');
     body.className = 'pmd-rejoin-body';
+    body.appendChild(noMatch);
     dialog.appendChild(body);
 
     // ── Sessions to get back into ─────────────────────────────────────
@@ -562,6 +599,7 @@ export function pickSessionToJoin(
           chip: c.role === 'host' ? 'HOST' : c.role === 'spectator' ? 'WATCHING' : 'JOINED',
           ...detailLines(c.details, c.role),
           extra: describe(c),
+          ...(c.details ? { everyone: c.details.people } : {}),
         });
         row.addEventListener('click', () =>
           finish({ kind: 'rejoin', shareCode: c.shareCode, guestPass: c.guestPass, ...(c.relay ? { relay: c.relay } : {}) }),
@@ -635,6 +673,7 @@ export function pickSessionToJoin(
             title: r.name,
             startedBy: r.startedBy,
             people: whoIsIn(r),
+            ...(r.people ? { everyone: r.people } : {}),
             ...(r.lastActivity > 0 ? { when: `Active ${relativeTime(r.lastActivity)}` } : {}),
           });
           wrap.appendChild(info);
@@ -742,6 +781,7 @@ export function pickSessionToJoin(
             ...(startedBy ? { startedBy } : {}),
             ...(people ? { people } : {}),
             ...(when ? { when } : {}),
+            everyone: [...(p.local?.people ?? []), ...(t?.people ?? [])],
           });
           markStarter(wrap, startedBy);
           wrap.appendChild(info);
@@ -836,6 +876,12 @@ export function pickSessionToJoin(
     });
     removeKeys = installModalKeys(dialog, overlayToken, (e) => {
       if (e.key === 'Escape') {
+        // In a filled filter box, Esc clears it first.
+        if (document.activeElement === filter && filter.value) {
+          filter.value = '';
+          applyFilter();
+          return true;
+        }
         finish(null);
         return true;
       }

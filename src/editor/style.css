@@ -2280,36 +2280,6 @@ body:not(.pmd-multi-doc) #app {
   color: var(--pmd-c-text-secondary);
 }
 
-/* Tournament mode chip (tournament-mode-ui.ts): plain secondary text when
-   off, an accent outline when on. */
-#tournament-chip {
-  cursor: pointer;
-  font-family: inherit;
-  font-size: inherit;
-  color: var(--pmd-c-text-secondary);
-  background: transparent;
-  border: 1px solid transparent;
-  border-radius: 999px;
-  padding: 0 0.6rem;
-  line-height: 1.4;
-  white-space: nowrap;
-}
-#tournament-chip:hover {
-  color: var(--pmd-c-accent);
-  background: var(--pmd-c-hover);
-}
-#tournament-chip[data-state="on"] {
-  color: var(--pmd-c-accent);
-  border-color: var(--pmd-c-accent);
-  font-weight: 600;
-}
-/* Off: icon only (aria-label + title carry the name), so a half-width
-   window keeps its room for the word count and read time. */
-#tournament-chip[data-state="off"] {
-  padding: 0 0.3rem;
-  flex-shrink: 0;
-}
-
 /* Update chip (install-on-confirm): accent-outlined, clickable. Hidden
    ([hidden]) until the desktop main process reports an update. */
 #update-chip,
@@ -13126,20 +13096,35 @@ body.pmd-multi-nav-empty.pmd-multi-doc #status-bar {
   opacity: 0.6;
   cursor: default;
 }
+.pmd-rejoin-no-match,
 .pmd-rejoin-team-note {
   font-size: 0.82rem;
   color: var(--pmd-c-text-muted);
   margin: 0.3rem 0.6rem 0;
 }
+.pmd-rejoin-no-match[hidden],
 .pmd-rejoin-team-note[hidden] {
   display: none;
 }
-/* "Started by" filter under the paste box (shown when 2+ people started
-   the sessions listed). A section whose rows are all filtered out hides. */
+/* Under the paste box: the filter box and "Started by" (shown when 2+
+   people started the sessions listed), on two lines when narrow. A section
+   whose rows are all filtered out hides. */
+.pmd-rejoin-filterbar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  flex: 0 0 auto;
+}
+.pmd-rejoin-filterbar .pmd-rejoin-filter {
+  flex: 1 1 14rem;
+  min-width: 0;
+  margin: 0;
+}
 .pmd-rejoin-starter {
   display: flex;
-  justify-content: flex-end;
+  max-width: 100%;
 }
+.pmd-rejoin-filterbar[hidden],
 .pmd-rejoin-starter[hidden],
 .pmd-rejoin-section-filtered {
   display: none;

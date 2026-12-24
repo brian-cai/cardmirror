@@ -5,7 +5,7 @@ changes in each release, written for users of the editor. For
 in-depth rationale and implementation context behind each entry,
 see `DETAILED_CHANGELOG.md`.
 
-## 1.22.2 — 2026-12-24
+## 1.22.3 — 2026-12-24
 
 Features from the original CardMirror's 1.19.0–1.20.2.
 
@@ -29,7 +29,14 @@ Features from the original CardMirror's 1.19.0–1.20.2.
 ### Changed
 
 - **Recent follows what you save, not only what you open.**
+- **Join or rejoin a session has its own filter box.** Type any part of a
+  session's name, a person or a date, in any order, to narrow the lists.
 - **Session invitations in the Inbox have a cleaner layout.**
+
+### Removed
+
+- **The Tournament mode button in the status bar.** Tournament mode itself is
+  still in Settings → General and the command bar.
 
 ### Fixed
 
