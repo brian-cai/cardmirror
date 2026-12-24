@@ -5,6 +5,10 @@ export default defineConfig({
   test: {
     globals: true,
     include: ['tests/**/*.test.ts'],
+    // GitHub's Intel Macs (see ci.yml) run the heavy sweeps several times
+    // slower than a dev machine: tests that take 1-3 s elsewhere passed the
+    // default 5 s there. A hung test still fails, just later.
+    testTimeout: process.env['CI'] ? 30_000 : 5_000,
     // Geometry stubs jsdom lacks (Range.getClientRects) — ProseMirror
     // reads them on any selection reconcile, so a test that moves focus
     // with a live EditorView would otherwise throw inside a jsdom event
