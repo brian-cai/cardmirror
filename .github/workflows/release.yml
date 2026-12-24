@@ -159,7 +159,8 @@ jobs:
     needs: prepare-release
     strategy:
       matrix:
-        os: [macos-latest, windows-latest, ubuntu-latest]
+        # Intel Macs on purpose; see the note in ci.yml.
+        os: [macos-15-intel, windows-latest, ubuntu-latest]
       fail-fast: false
     runs-on: ${{ matrix.os }}
     timeout-minutes: 45
@@ -190,18 +191,15 @@ jobs:
         run: npm --prefix apps/desktop ci
 
       - name: Bundle both macOS koffi arch binaries
-        # macos-latest runners are Apple Silicon, so the `ci` above only
-        # installs koffi's arm64 native package — the @koromix/koffi-darwin-*
-        # binaries are optional deps gated on `cpu`, so the x64 one is
-        # skipped. electron-builder then builds BOTH the x64 and arm64 dmgs
-        # from that single install, so the x64 dmg would ship with no koffi
-        # binary and Intel Macs (or Apple Silicon under Rosetta) hit
-        # "Cannot find the native Koffi module". Force-install both arch
+        # `npm ci` installs only the runner's own koffi binary (the
+        # @koromix/koffi-darwin-* packages are optional deps gated on `cpu`).
+        # The app is universal, so without the other one it fails on that kind
+        # of Mac with "Cannot find the native Koffi module". Force-install both
         # packages at koffi's own version so each dmg carries the binary it
         # needs. --force bypasses the cpu guard; --no-save keeps the lockfile
         # untouched (the package still lands in the hidden lockfile, so
         # electron-builder's dependency collector bundles it).
-        if: matrix.os == 'macos-latest'
+        if: matrix.os == 'macos-15-intel'
         run: |
           KOFFI_VER=$(node -p "require('./apps/desktop/node_modules/koffi/package.json').version")
           npm --prefix apps/desktop install --no-save --force \
@@ -236,7 +234,7 @@ jobs:
         # present and silently no-ops otherwise, so this step is
         # guarded the same way: without the MAC_SIGNING_CERT_P12
         # secret the build stays ad-hoc exactly as before.
-        if: matrix.os == 'macos-latest'
+        if: matrix.os == 'macos-15-intel'
         env:
           MAC_SIGNING_CERT_P12: ${{ secrets.MAC_SIGNING_CERT_P12 }}
           MAC_SIGNING_CERT_PASSWORD: ${{ secrets.MAC_SIGNING_CERT_PASSWORD }}

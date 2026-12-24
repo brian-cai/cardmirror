@@ -18,7 +18,7 @@ on:
 jobs:
   build:
     name: Build mac dmg
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     timeout-minutes: 30
 
     steps:
@@ -41,13 +41,8 @@ jobs:
         run: npm --prefix apps/desktop ci
 
       - name: Bundle both macOS koffi arch binaries
-        # macos-latest runners are Apple Silicon, so the `ci` above only
-        # installs koffi's arm64 native package (@koromix/koffi-darwin-*
-        # are optional deps gated on `cpu`). electron-builder builds BOTH
-        # the x64 and arm64 dmgs from that install, so without this the x64
-        # dmg ships with no koffi binary and Intel Macs hit "Cannot find the
-        # native Koffi module". Force-install both arch packages at koffi's
-        # own version; --force bypasses the cpu guard, --no-save keeps the
+        # `npm ci` installs only the runner's own koffi binary; the universal
+        # app needs both. --force bypasses the cpu guard, --no-save keeps the
         # lockfile clean. Mirrors release.yml.
         run: |
           KOFFI_VER=$(node -p "require('./apps/desktop/node_modules/koffi/package.json').version")

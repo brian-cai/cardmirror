@@ -28,7 +28,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        # GitHub's Apple Silicon runners (`macos-latest`) kept running out: the
+        # job waited 15 minutes and was cancelled, for hours on end (Dec 2026).
+        # The Intel ones are a separate pool. The app is universal either way.
+        os: [ubuntu-latest, macos-15-intel, windows-latest]
         include:
           - os: windows-latest
             test-scope: tests/desktop
@@ -106,7 +109,7 @@ jobs:
     # dialog that ran off screen (1.17.6) is the case this was built for.
     # Screenshots of every dialog are uploaded either way, for a look.
     name: Dialog layout check
-    runs-on: macos-latest
+    runs-on: macos-15-intel
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4

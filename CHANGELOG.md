@@ -5,7 +5,7 @@ changes in each release, written for users of the editor. For
 in-depth rationale and implementation context behind each entry,
 see `DETAILED_CHANGELOG.md`.
 
-## 1.22.0 — 2026-12-23
+## 1.22.1 — 2026-12-24
 
 Features from the original CardMirror's 1.19.0–1.20.2.
 
