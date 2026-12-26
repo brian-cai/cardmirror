@@ -275,6 +275,7 @@ interface ElectronAPI {
   listWindows?(): Promise<WindowListEntry[]>;
   setWindowShared?(shared: boolean): Promise<void>;
   focusWindow?(windowId: number): Promise<boolean>;
+  focusSelf?(): Promise<boolean>;
   htmlToPdf?(html: string): Promise<Uint8Array>;
   syncLibraryRoots?(roots: string[]): Promise<void>;
   syncWriteFolders?(folders: string[]): Promise<void>;
@@ -962,6 +963,11 @@ export class ElectronHost implements Host {
 
   /** Bring a window to the front; false when it's gone (or on an older
    *  preload). */
+  /** Bring the calling window to the front, restoring it if minimized. */
+  async focusSelf(): Promise<boolean> {
+    return (await api().focusSelf?.()) ?? false;
+  }
+
   async focusWindow(windowId: number): Promise<boolean> {
     return (await api().focusWindow?.(windowId)) ?? false;
   }

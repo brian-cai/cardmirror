@@ -1003,6 +1003,7 @@ interface PairingInboxItemIpc {
 
   /** Bring a window to the front (restoring it if minimized). Resolves
    *  false when the window is gone. */
+  focusSelf: () => ipcRenderer.invoke('host:focus-self') as Promise<boolean>,
   focusWindow: (windowId: number) =>
     ipcRenderer.invoke('host:focus-window', windowId) as Promise<boolean>,
 

@@ -429,20 +429,14 @@ export async function loadPastTeamSessions(ctx: TeamContext): Promise<PastTeamSe
   }
 }
 
-/** Rooms this app run already asked to join (the dialog shows them as
- *  sent instead of offering the button again). */
-const requested = new Set<string>();
-
-export function alreadyRequested(roomId: string): boolean {
-  return requested.has(roomId);
-}
-
 /** POST a join request for `roomId`: our name, our mailbox routing code
- *  and sealing key, so whoever approves can send us the invite card. */
+ *  and sealing key, so whoever approves can send us the invite card.
+ *  `onSent` gets the relay's id for it (sent-join-requests.ts keeps it). */
 export async function requestToJoin(
   ctx: TeamContext,
   roomId: string,
   me: { name: string; publicCode: string },
+  onSent?: (requestId: string) => void,
 ): Promise<'sent' | 'gone' | 'failed'> {
   try {
     const support = await teamSessionsSupport(ctx.client, ctx.baseUrl);
@@ -452,8 +446,8 @@ export async function requestToJoin(
       recipientCode: await routingIdFor(me.publicCode),
       publicKey: me.publicCode,
     });
-    await ctx.client.postJoinRequest(roomId, await sealTeamBlob(ctx.teamKey, payload));
-    requested.add(roomId);
+    const requestId = await ctx.client.postJoinRequest(roomId, await sealTeamBlob(ctx.teamKey, payload));
+    onSent?.(requestId);
     return 'sent';
   } catch (err) {
     return dropsFeatureForRoom(err) ? 'gone' : 'failed';
@@ -602,7 +596,6 @@ export function watchJoinRequests(opts: JoinRequestWatcherOptions): { stop: () =
 
 export function __resetTeamSessionsForTests(): void {
   discovery.clear();
-  requested.clear();
   try {
     localStorage.removeItem(LISTED_KEY);
   } catch {

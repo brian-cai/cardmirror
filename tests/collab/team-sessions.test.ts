@@ -552,34 +552,48 @@ describe('Join dialog team section', () => {
     const p = pickSessionToJoin([], {
       load: async () => rows,
       request: async () => ({ ok: true, message: TEAM_REQUEST_SENT_MESSAGE }),
-      alreadyRequested: () => false,
+      requestState: () => 'none' as const,
+      cancelRequest: vi.fn(),
     });
     await vi.waitFor(() => expect(document.querySelectorAll('.pmd-rejoin-team-btn').length).toBe(2));
     const text = document.querySelector('.pmd-rejoin-team')!.textContent!;
     expect(text).toContain('Open one');
     expect(text).toContain('Started by Sam');
-    expect(text).toContain('2 people in it');
+    expect(text).toContain('2 people in it now');
     const [join, ask] = [...document.querySelectorAll<HTMLButtonElement>('.pmd-rejoin-team-btn')];
     expect(ask!.textContent).toBe('Request to join');
     join!.click();
     expect(await p).toEqual({ kind: 'rejoin', shareCode: 'cmshare1.o.k', guestPass: null });
   });
 
-  it('Request to join sends and says so, keeping the dialog open', async () => {
-    const request = vi.fn(async () => ({ ok: true, message: TEAM_REQUEST_SENT_MESSAGE }));
-    const p = pickSessionToJoin([], { load: async () => rows, request, alreadyRequested: () => false });
-    await vi.waitFor(() => expect(document.querySelectorAll('.pmd-rejoin-team-btn').length).toBe(2));
-    const ask = document.querySelectorAll<HTMLButtonElement>('.pmd-rejoin-team-btn')[1]!;
-    ask.click();
-    await vi.waitFor(() => expect(ask.textContent).toBe('Request sent'));
+  it('Request to join, then Cancel request, then denied: the row says each', async () => {
+    let state: 'none' | 'sent' | 'denied' = 'none';
+    const request = vi.fn(async () => ((state = 'sent'), { ok: true, message: TEAM_REQUEST_SENT_MESSAGE }));
+    const cancelRequest = vi.fn(async () => ((state = 'none'), { ok: true, message: 'Request cancelled.' }));
+    const p = pickSessionToJoin([], { load: async () => rows, request, cancelRequest, requestState: (id) => (id === 'q' ? state : 'none'), refreshMs: 30 });
+    const row = (): HTMLElement => document.querySelector<HTMLElement>('.pmd-rejoin-team [data-room="q"]')!;
+    const btn = (): HTMLButtonElement => row().querySelector('button')!;
+    await vi.waitFor(() => expect(row()).not.toBeNull());
+    btn().focus();
+    btn().click();
+    expect(btn().disabled).toBe(true); // no second request while it's sending
+    await vi.waitFor(() => expect(btn().textContent).toBe('Cancel request'));
+    expect(document.activeElement).toBe(btn()); // keyboard focus stays on the row
+    expect(row().textContent).toContain('Request sent');
     expect(request).toHaveBeenCalledWith(rows[1]);
     expect(document.querySelector('.pmd-rejoin-team-note')!.textContent).toBe(TEAM_REQUEST_SENT_MESSAGE);
+    btn().click();
+    await vi.waitFor(() => expect(btn().textContent).toBe('Request to join'));
+    expect(cancelRequest).toHaveBeenCalledWith(rows[1]);
+    state = 'denied'; // the next refresh finds it turned down
+    await vi.waitFor(() => expect(btn().textContent).toBe('Ask again'));
+    expect(row().textContent).toContain('Not approved');
     (document.querySelector('.pmd-route-cancel') as HTMLButtonElement).click();
     expect(await p).toBeNull();
   });
 
   it('stays hidden when the feature is off for this relay (load → null)', async () => {
-    const p = pickSessionToJoin([], { load: async () => null, request: vi.fn(), alreadyRequested: () => false });
+    const p = pickSessionToJoin([], { load: async () => null, request: vi.fn(), requestState: () => 'none', cancelRequest: vi.fn() });
     await new Promise((r) => setTimeout(r, 0));
     expect((document.querySelector('.pmd-rejoin-team') as HTMLElement).hidden).toBe(true);
     (document.querySelector('.pmd-route-cancel') as HTMLButtonElement).click();

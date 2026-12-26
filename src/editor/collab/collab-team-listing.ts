@@ -7,15 +7,16 @@ import { showToast } from '../toast.js';
 import { offerSharingSetup } from '../pairing/sharing-setup.js';
 import { getElectronHost } from '../host/index.js';
 import { relayClient, relayBaseUrl } from './collab-relay.js';
-import { alreadyRequested, approveJoinRequest, denyJoinRequest, listRoom, listedMode, loadPastTeamSessions, loadTeamSessions, requestToJoin, watchJoinRequests, type PendingJoinRequest, type TeamContext } from './team-sessions.js';
+import { approveJoinRequest, denyJoinRequest, listRoom, listedMode, loadPastTeamSessions, loadTeamSessions, requestToJoin, watchJoinRequests, type PendingJoinRequest, type TeamContext } from './team-sessions.js';
 import { clearJoinRequests, setJoinRequests, unhideJoinRequest } from './team-sessions-ui.js';
-import { TEAM_REQUEST_SENT_MESSAGE, type TeamSessionsSource } from './rejoin-picker.js';
+import { TEAM_REQUEST_SENT_EMPTY_MESSAGE, TEAM_REQUEST_SENT_MESSAGE, type TeamSessionsSource } from './rejoin-picker.js';
 import { isTeamKey } from '../pairing/team-key.js';
 import { looksLikePairingCode, normalizePairingCode } from '../pairing/pairing-ids.js';
 import { relayClient as pairingRelayClient } from '../pairing/relay-client.js';
 import { buildRoomInviteItem, roomInviteFloor } from '../pairing/room-invite.js';
 import { collabEnabled } from './collab-gate.js';
-import { joinWhenApproved } from './approved-invite-join.js';
+import { APPROVAL_JOIN_WINDOW_MS, invitedSince, joinWhenApproved, stopWaitingToJoin } from './approved-invite-join.js';
+import { cancelSentRequest, checkSentRequests, forgetSentRequest, rememberSentRequest, sentRequestState } from './sent-join-requests.js';
 import { askForCopy, copyAlreadyAsked, copyProbablyGone, copyUnavailableFrom } from './session-copy.js';
 import { CollabSession } from './collab-session.js';
 import { actionSession, roomLiveInWindow, sessionFor, sessions } from './collab-ui-state.js';
@@ -109,6 +110,8 @@ export function relistSession(roomId: string, name: string, shareCode: string, p
 /** Watch a live session's join requests and drive the approval prompt.
  *  Returns the stop function (a no-op stub when the feature is off). */
 export function startTeamWatch(session: CollabSession, shareCode: string, ownerUid: string): () => void {
+  // In it now, however that happened: nothing left to ask for.
+  forgetSentRequest(session.roomId);
   // A spectator holds a view code only: it can't approve anyone into the room.
   if (session.role === 'spectator' || !teamContext()) return () => {};
   const roomId = session.roomId;
@@ -163,6 +166,31 @@ export function startTeamWatch(session: CollabSession, shareCode: string, ownerU
   };
 }
 
+/** While a request from this window is unanswered, look now and then
+ *  whether it was turned down, and say so. Stops when nothing is waiting,
+ *  or after the time an approval would still join by itself. */
+const ANSWER_CHECK_MS = 20_000;
+let answerTimer: ReturnType<typeof setInterval> | null = null;
+const waitingRooms = new Map<string, number>();
+function watchForAnswer(roomId: string): void {
+  waitingRooms.set(roomId, Date.now());
+  answerTimer ??= setInterval(() => {
+    void (async () => {
+      const ctx = teamContext();
+      for (const r of ctx ? await checkSentRequests(ctx, invitedSince) : []) {
+        showToast(`Your request to join \u201c${r.name}\u201d wasn\u2019t approved.`);
+      }
+      for (const [id, at] of waitingRooms) {
+        if (sentRequestState(id) !== 'sent' || Date.now() - at > APPROVAL_JOIN_WINDOW_MS) waitingRooms.delete(id);
+      }
+      if (waitingRooms.size === 0 && answerTimer !== null) {
+        clearInterval(answerTimer);
+        answerTimer = null;
+      }
+    })();
+  }, ANSWER_CHECK_MS);
+}
+
 /** The Join dialog's Team sessions section, or undefined when the feature
  *  is off (then the dialog never shows it). */
 export function teamJoinSource(): TeamSessionsSource | undefined {
@@ -171,7 +199,7 @@ export function teamJoinSource(): TeamSessionsSource | undefined {
     load: async () => {
       const ctx = teamContext();
       if (!ctx) return null;
-      const rows = await loadTeamSessions(ctx);
+      const [rows] = await Promise.all([loadTeamSessions(ctx), checkSentRequests(ctx, invitedSince)]);
       // A session already open in this window is not one to join.
       return rows ? rows.filter((r) => !roomLiveInWindow(r.roomId)) : null;
     },
@@ -180,7 +208,15 @@ export function teamJoinSource(): TeamSessionsSource | undefined {
       const rows = ctx ? await loadPastTeamSessions(ctx) : null;
       return rows ? rows.filter((r) => !roomLiveInWindow(r.roomId)) : null;
     },
-    alreadyRequested,
+    requestState: sentRequestState,
+    cancelRequest: async (row) => {
+      const ctx = teamContext();
+      if (!ctx || !(await cancelSentRequest(ctx, row.roomId))) {
+        return { ok: false, message: 'Couldn\u2019t cancel the request. Check your connection and try again.' };
+      }
+      stopWaitingToJoin(row.roomId);
+      return { ok: true, message: 'Request cancelled.' };
+    },
     askCopy: (row) => askForCopy({ ...row, name: row.name }),
     copyAsked: copyAlreadyAsked,
     copyUnavailable: copyUnavailableFrom,
@@ -194,10 +230,13 @@ export function teamJoinSource(): TeamSessionsSource | undefined {
         return { ok: false, message: 'Turn on card sharing first, so the invite can reach you.' };
       }
       const name = settings.get('pairingDisplayName').trim() || 'A teammate';
-      const res = await requestToJoin(ctx, row.roomId, { name, publicCode: code });
+      const res = await requestToJoin(ctx, row.roomId, { name, publicCode: code }, (id) =>
+        rememberSentRequest(row.roomId, id, row.name),
+      );
       if (res === 'sent') {
         joinWhenApproved(row.roomId);
-        return { ok: true, message: TEAM_REQUEST_SENT_MESSAGE };
+        watchForAnswer(row.roomId);
+        return { ok: true, message: row.participants > 0 ? TEAM_REQUEST_SENT_MESSAGE : TEAM_REQUEST_SENT_EMPTY_MESSAGE };
       }
       if (res === 'gone') return { ok: false, message: 'That session has ended or isn\u2019t listed anymore.' };
       return { ok: false, message: 'Couldn\u2019t send the request. Check your connection and try again.' };

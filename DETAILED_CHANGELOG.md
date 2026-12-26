@@ -7,6 +7,18 @@ in each release, see `CHANGELOG.md`.
 
 ## Unreleased
 
+### Added: join requests say what became of them
+
+- `sent-join-requests.ts` keeps this computer's requests in localStorage (one
+  day, as long as the relay does). A request the relay no longer lists, with
+  no invite in the Inbox 45 s later, was denied: approving sends the invite
+  before deleting the request, denying only deletes. So no wire change, and
+  it works whatever version the approver runs. Cancel deletes the request
+  and stops the automatic join.
+- `whoIsIn` goes by the relay's live stream count. The host's listed names
+  used to win over a count of 0, so an empty session looked occupied.
+- `host:focus-self` raises the window a join-request notification came from.
+
 ### Added: theme colors (upstream 6f7f6908)
 
 - `app-theme.ts` generates the chrome tokens in OKLCH from one to three

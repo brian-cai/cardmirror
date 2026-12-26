@@ -192,7 +192,10 @@ export function starterKey(name: string | undefined, myName: string): string {
 export interface TeamSessionsSource {
   load(): Promise<TeamSessionRow[] | null>;
   request(row: TeamSessionRow): Promise<{ ok: boolean; message: string }>;
-  alreadyRequested(roomId: string): boolean;
+  /** What became of this computer's request for a room, if it sent one. */
+  requestState(roomId: string): 'none' | 'sent' | 'denied';
+  /** Take a sent request back. */
+  cancelRequest(row: TeamSessionRow): Promise<{ ok: boolean; message: string }>;
   /** The team's ended sessions (null: the relay doesn't keep them). */
   loadPast?(): Promise<PastTeamRow[] | null>;
   /** Ask someone who was in an ended session for a copy of it. */
@@ -208,15 +211,27 @@ export interface TeamSessionsSource {
 
 export const TEAM_REQUEST_SENT_MESSAGE = 'Request sent; you\u2019ll join as soon as someone approves';
 
-/** "Ana, Ben and 2 others", or the head count when the listing names nobody. */
+export const TEAM_REQUEST_SENT_EMPTY_MESSAGE =
+  'Request sent. Nobody\u2019s in that session right now, so it waits for up to a day until someone opens it.';
+
+/** Who's in a team session now: the relay's live count, plus the names the
+ *  host last listed. The names can outlive the people (everyone closed the
+ *  app), so they show only when the count bears them out. */
 export function whoIsIn(row: Pick<TeamSessionRow, 'participants' | 'people'>): string {
   const names = row.people ?? [];
-  const n = Math.max(row.participants, names.length);
-  if (n === 0) return 'nobody in it now';
-  if (!names.length) return n === 1 ? '1 person in it' : `${n} people in it`;
+  const n = row.participants;
+  if (n === 0) return 'Nobody\u2019s in it right now';
+  const count = n === 1 ? '1 person in it now' : `${n} people in it now`;
+  if (!names.length || names.length > n) return count;
   const shown = names.slice(0, 3);
   const rest = n - shown.length;
-  return rest > 0 ? `${shown.join(', ')} and ${rest} other${rest === 1 ? '' : 's'}` : shown.join(', ').replace(/, ([^,]*)$/, ' and $1');
+  return `${count}: ${rest > 0 ? `${shown.join(', ')} and ${rest} other${rest === 1 ? '' : 's'}` : shown.join(', ').replace(/, ([^,]*)$/, ' and $1')}`;
+}
+
+/** Sessions with someone in them first (someone can answer), otherwise in
+ *  the order given (newest activity first). */
+export function activeFirst<T extends Pick<TeamSessionRow, 'participants'>>(rows: readonly T[]): T[] {
+  return [...rows.filter((r) => r.participants > 0), ...rows.filter((r) => r.participants === 0)];
 }
 
 
@@ -659,13 +674,44 @@ export function pickSessionToJoin(
       teamSection.appendChild(teamNote);
       body.appendChild(teamSection);
 
-      const sent = new Set<string>();
+      /** Rooms with a request or a cancel on its way (survives a refresh). */
+      const busy = new Map<string, string>();
+      let teamRows: TeamSessionRow[] = [];
+      let focusRoom: string | undefined;
+      const showTeam = (): void => {
+        // The rows are rebuilt: keep the keyboard focus on the same session,
+        // also across the moment its button is disabled (focus on nothing).
+        const at = (document.activeElement as HTMLElement | null)?.closest<HTMLElement>('.pmd-rejoin-team .pmd-rejoin-row')?.dataset['room'];
+        if (at || document.activeElement !== document.body) focusRoom = at;
+        renderTeam(teamRows);
+        refreshStarters();
+        applyFilter();
+        if (focusRoom === undefined) return;
+        [...teamList.querySelectorAll<HTMLElement>('.pmd-rejoin-row')]
+          .find((el) => el.dataset['room'] === focusRoom)
+          ?.querySelector<HTMLElement>('button:not(:disabled)')
+          ?.focus();
+      };
+      const act = (r: TeamSessionRow, label: string, run: () => Promise<{ ok: boolean; message: string }>): void => {
+        busy.set(r.roomId, label);
+        showTeam();
+        void run()
+          .catch(() => ({ ok: false, message: 'Something went wrong. Try again.' }))
+          .then((res) => {
+            busy.delete(r.roomId);
+            if (settled) return;
+            teamNote.hidden = false;
+            teamNote.textContent = res.message;
+            showTeam();
+          });
+      };
       const renderTeam = (rows: TeamSessionRow[]): void => {
         teamList.innerHTML = '';
         teamSection.hidden = rows.length === 0;
         for (const r of rows) {
           const wrap = document.createElement('div');
           wrap.className = 'pmd-home-session pmd-rejoin-row';
+          wrap.dataset['room'] = r.roomId;
           wrap.setAttribute('role', 'listitem');
           const info = document.createElement('div');
           info.className = 'pmd-home-session-open pmd-rejoin-team-info pmd-rejoin-card';
@@ -680,26 +726,30 @@ export function pickSessionToJoin(
           const btn = document.createElement('button');
           btn.type = 'button';
           btn.className = 'pmd-rejoin-team-btn';
+          const note = (text: string, title: string): void => {
+            const el = document.createElement('span');
+            el.className = 'pmd-rejoin-past-note';
+            el.textContent = text;
+            el.title = title;
+            wrap.appendChild(el);
+          };
+          const state = team.requestState(r.roomId);
+          const working = busy.get(r.roomId);
           if (r.mode === 'open' && r.shareCode) {
             btn.textContent = 'Join';
             const code = r.shareCode;
             btn.addEventListener('click', () => finish({ kind: 'rejoin', shareCode: code, guestPass: null }));
-          } else if (sent.has(r.roomId) || team.alreadyRequested(r.roomId)) {
-            btn.textContent = 'Request sent';
+          } else if (working) {
+            btn.textContent = working;
             btn.disabled = true;
+          } else if (state === 'sent') {
+            note('Request sent', 'Waiting for someone in the session to approve it');
+            btn.textContent = 'Cancel request';
+            btn.addEventListener('click', () => act(r, 'Cancelling\u2026', () => team.cancelRequest(r)));
           } else {
-            btn.textContent = 'Request to join';
-            btn.addEventListener('click', () => {
-              btn.disabled = true;
-              btn.textContent = 'Sending\u2026';
-              void team.request(r).then((res) => {
-                if (res.ok) sent.add(r.roomId);
-                btn.textContent = res.ok ? 'Request sent' : 'Request to join';
-                btn.disabled = res.ok;
-                teamNote.hidden = false;
-                teamNote.textContent = res.message;
-              });
-            });
+            if (state === 'denied') note('Not approved', 'Someone in the session turned your request down');
+            btn.textContent = state === 'denied' ? 'Ask again' : 'Request to join';
+            btn.addEventListener('click', () => act(r, 'Sending\u2026', () => team.request(r)));
           }
           wrap.appendChild(btn);
           wrap.dataset['search'] = search;
@@ -711,9 +761,8 @@ export function pickSessionToJoin(
         void team.load().then(
           (rows) => {
             if (settled || !rows) return;
-            renderTeam(rows);
-            refreshStarters();
-            applyFilter();
+            teamRows = activeFirst(rows);
+            showTeam();
           },
           () => {},
         );

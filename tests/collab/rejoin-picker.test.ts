@@ -13,6 +13,7 @@ import {
   starterKey,
   STARTER_ME,
   whoIsIn,
+  activeFirst,
   type PastSession,
   type PastTeamRow,
   type RejoinCandidate,
@@ -192,10 +193,18 @@ describe('finding the right session (2026-10-22)', () => {
   });
 
   it('who is in a team session', () => {
-    expect(whoIsIn({ participants: 0, people: [] })).toBe('nobody in it now');
-    expect(whoIsIn({ participants: 3 })).toBe('3 people in it');
-    expect(whoIsIn({ participants: 2, people: ['Ana', 'Ben'] })).toBe('Ana and Ben');
-    expect(whoIsIn({ participants: 5, people: ['Ana', 'Ben', 'Cy', 'Di'] })).toBe('Ana, Ben, Cy and 2 others');
+    expect(whoIsIn({ participants: 0, people: [] })).toBe('Nobody\u2019s in it right now');
+    expect(whoIsIn({ participants: 3 })).toBe('3 people in it now');
+    expect(whoIsIn({ participants: 2, people: ['Ana', 'Ben'] })).toBe('2 people in it now: Ana and Ben');
+    expect(whoIsIn({ participants: 5, people: ['Ana', 'Ben', 'Cy', 'Di'] })).toBe('5 people in it now: Ana, Ben, Cy and 2 others');
+    // Names the host listed before everyone (or someone) left.
+    expect(whoIsIn({ participants: 0, people: ['Ana', 'Ben'] })).toBe('Nobody\u2019s in it right now');
+    expect(whoIsIn({ participants: 1, people: ['Ana', 'Ben'] })).toBe('1 person in it now');
+  });
+
+  it('sessions with someone in them come first, each part in its own order', () => {
+    const r = (id: string, participants: number) => ({ id, participants });
+    expect(activeFirst([r('a', 0), r('b', 2), r('c', 0), r('d', 1)]).map((x) => x.id)).toEqual(['b', 'd', 'a', 'c']);
   });
 });
 
@@ -252,7 +261,8 @@ describe('past sessions: this machine and the team (2026-12-07)', () => {
       load: async () => [],
       loadPast: async () => [teamRow('t1', now - 3_600_000, 'Sam')],
       request: async () => ({ ok: true, message: '' }),
-      alreadyRequested: () => false,
+      requestState: () => 'none' as const,
+      cancelRequest: async () => ({ ok: true, message: '' }),
       askCopy: async (row) => {
         asked.push(row.roomId);
         return { ok: true, message: 'Asked Sam.' };
@@ -280,7 +290,8 @@ describe('past sessions: this machine and the team (2026-12-07)', () => {
       load: async () => [],
       loadPast: async () => [teamRow('old', now - 40 * 86_400_000, 'Sam'), teamRow('gone', now - 3_600_000, 'Ana')],
       request: async () => ({ ok: true, message: '' }),
-      alreadyRequested: () => false,
+      requestState: () => 'none' as const,
+      cancelRequest: async () => ({ ok: true, message: '' }),
       askCopy: async () => ({ ok: true, message: 'Asked.' }),
       copyAsked: (id) => id === 'gone',
       copyUnavailable: (id) => (id === 'gone' ? ['Ana'] : null),
@@ -316,7 +327,8 @@ describe('past sessions: this machine and the team (2026-12-07)', () => {
       load: async () => [],
       loadPast: async () => [teamRow('t1', now - 3_600_000, 'Sam', ['Sam', 'Ana']), teamRow('t2', now - 7_200_000, 'Brian')],
       request: async () => ({ ok: true, message: '' }),
-      alreadyRequested: () => false,
+      requestState: () => 'none' as const,
+      cancelRequest: async () => ({ ok: true, message: '' }),
     };
     const pending = pickSessionToJoin([], team, [local('l1', now - 60_000, 'Ana')]);
     await new Promise((r) => setTimeout(r, 0));

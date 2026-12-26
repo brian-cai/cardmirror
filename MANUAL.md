@@ -2033,6 +2033,15 @@ left in the last week, while they are still running. Click one to rejoin. The
 type, by session name, who started it, who was in it or when; several words
 match in any order. Esc clears it.
 
+**Team sessions** (desktop, with a team file) lists the sessions your
+teammates have running, the ones with people in them first. **Join** goes
+straight into an open one. **Request to join** asks the people in it: they get
+a card with Approve and Deny, and you join by yourself once someone approves
+(after half an hour, or if you closed the window you asked from, the invite
+waits in your Inbox instead). **Cancel request** takes it back. If you're
+turned down the row says **Not approved**, and **Ask again** sends a new
+request. A request nobody answers lapses after a day.
+
 **Past sessions** (desktop) lists every session from the last 30 days (6
 months with Settings → Collaboration → **Keep past sessions for 6 months**)
 that can't be rejoined anymore: the host ended it, or it went idle. Each row shows

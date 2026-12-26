@@ -20,6 +20,7 @@ import { parseRoomInvite } from '../pairing/room-invite.js';
 import { showToast } from '../toast.js';
 import { decodeShareCode } from './collab-crypto.js';
 import { collabInviteJoiner } from './collab-hooks.js';
+import { forgetSentRequest } from './sent-join-requests.js';
 
 /** How long after asking an invite still counts as the answer. Long
  *  enough for the host to notice the request and approve it. */
@@ -62,6 +63,20 @@ export function joinWhenApproved(roomId: string): void {
   }
 }
 
+/** The request was taken back: an invite that still arrives (approved a
+ *  moment earlier) is an ordinary Inbox row, not an automatic join. */
+export function stopWaitingToJoin(roomId: string): void {
+  asked.delete(roomId);
+}
+
+/** Is there an invite to `roomId` in the Inbox (or its Archive), received
+ *  since `at`? */
+export function invitedSince(roomId: string, at: number): boolean {
+  return [...inboxStore.list(), ...inboxStore.archivedList()].some(
+    (it) => it.receivedAt >= at - 5_000 && inviteRoomId(it) === roomId,
+  );
+}
+
 async function joinApproved(items: InboxItem[]): Promise<void> {
   const now = Date.now();
   for (const [roomId, at] of asked) if (now - at > APPROVAL_JOIN_WINDOW_MS) asked.delete(roomId);
@@ -78,7 +93,10 @@ async function joinApproved(items: InboxItem[]): Promise<void> {
     const invite = parseRoomInvite(item);
     if (!invite) continue;
     const roomId = inviteRoomId(item);
-    if (roomId) asked.delete(roomId);
+    if (roomId) {
+      asked.delete(roomId);
+      forgetSentRequest(roomId);
+    }
     showToast(invite.title ? `Approved, joining “${invite.title}”…` : 'Approved, joining the session…');
     // Same as clicking Join on the row: the row is consumed only when the
     // join lands, so a cancelled or failed join leaves it for a retry.

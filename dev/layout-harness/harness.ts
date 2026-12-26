@@ -83,7 +83,8 @@ const team = (rows: TeamSessionRow[], pastRows: PastTeamRow[] = []) => ({
   load: async () => rows,
   loadPast: async () => pastRows,
   request: async () => ({ ok: true, message: 'Request sent' }),
-  alreadyRequested: () => false,
+  requestState: (id: string) => (id.endsWith('1') ? ('sent' as const) : id.endsWith('3') ? ('denied' as const) : ('none' as const)),
+  cancelRequest: async () => ({ ok: true, message: 'Request cancelled.' }),
   askCopy: async () => ({ ok: true, message: 'Asked Ana Lopez. The copy arrives in your Inbox when they send it.' }),
   copyAsked: () => false,
   // Every Ask state shows somewhere: May be gone + Ask anyway on the

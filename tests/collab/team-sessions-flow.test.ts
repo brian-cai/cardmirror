@@ -20,6 +20,8 @@ import * as collabUi from '../../src/editor/collab/collab-ui.js';
 import { collabPluginsFor, tagCollabTransaction } from '../../src/editor/collab/collab-hooks.js';
 import { readModePlugin } from '../../src/editor/read-mode-plugin.js';
 import { __resetTeamSessionsForTests, buildJoinRequestPayload, routingIdFor } from '../../src/editor/collab/team-sessions.js';
+import { teamJoinSource } from '../../src/editor/collab/collab-team-listing.js';
+import { TEAM_REQUEST_SENT_EMPTY_MESSAGE } from '../../src/editor/collab/rejoin-picker.js';
 import { __resetJoinRequestsUiForTests } from '../../src/editor/collab/team-sessions-ui.js';
 import { generateTeamKey, openTeamBlob, sealTeamBlob } from '../../src/editor/pairing/team-key.js';
 import { startRoomsMock, type RoomsMock } from './_rooms-mock.js';
@@ -80,6 +82,10 @@ const fetchStub = (async (input: RequestInfo | URL, init?: RequestInit) => {
   m = /^\/rooms\/([^/]+)\/join-requests(?:\/(.+))?$/.exec(path);
   if (m) {
     const list = ext.requests.get(m[1]!) ?? [];
+    if (method === 'POST') {
+      ext.requests.set(m[1]!, [...list, { requestId: 'mine', blob: body!.blob, createdAt: Date.now() }]);
+      return json(201, { requestId: 'mine' });
+    }
     if (method === 'DELETE') {
       ext.requests.set(m[1]!, list.filter((r) => r.requestId !== m![2]));
       return json(204);
@@ -261,6 +267,19 @@ describe('team sessions in the session flows', () => {
     await end(d);
     view.current.destroy();
   }, 20_000);
+
+  it('the asking side: request, still remembered, cancel takes it off the relay', async () => {
+    const source = teamJoinSource()!;
+    const row = { roomId: 'theirs', name: 'Neg', startedBy: 'Kim', participants: 0, lastActivity: 1, mode: 'request' as const, shareCode: null };
+    expect(source.requestState('theirs')).toBe('none');
+    expect(await source.request(row)).toEqual({ ok: true, message: TEAM_REQUEST_SENT_EMPTY_MESSAGE });
+    expect(ext.requests.get('theirs')!.length).toBe(1);
+    await source.load();
+    expect(source.requestState('theirs')).toBe('sent');
+    expect((await source.cancelRequest(row)).ok).toBe(true);
+    expect(ext.requests.get('theirs')).toEqual([]);
+    expect(source.requestState('theirs')).toBe('none');
+  });
 
   it('open mode lists the share code', async () => {
     settings.set('teamSessionsOpen', true);

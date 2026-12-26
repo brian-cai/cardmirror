@@ -5,6 +5,25 @@ changes in each release, written for users of the editor. For
 in-depth rationale and implementation context behind each entry,
 see `DETAILED_CHANGELOG.md`.
 
+## 1.24.0 — 2026-12-26
+
+Clearer requests to join a team session (Join or rejoin a session).
+
+### Added
+
+- **See whether anyone's there.** Each team session says how many people are
+  in it right now, or "Nobody's in it right now", and sessions with people in
+  them come first.
+- **Cancel request.** Take back a request you didn't mean to send. CardMirror
+  also remembers what you asked for after a restart, so you don't ask twice.
+- **Find out when you're turned down.** A denied request now says "Not
+  approved", with a button to ask again, instead of "Request sent" forever.
+
+### Changed
+
+- **Clicking the "wants to join your session" notification** opens the window
+  with that session, even if it was minimized.
+
 ## 1.23.0 — 2026-12-24
 
 ### Added

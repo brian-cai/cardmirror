@@ -18,6 +18,7 @@
 import type { PendingJoinRequest } from './team-sessions.js';
 import { tournamentModeOn } from '../tournament-mode.js';
 import { showToast } from '../toast.js';
+import { getElectronHost } from '../host/index.js';
 import { mirrorHiddenToBodyClass } from '../visibility-classes.js';
 
 export interface JoinRequestHandlers {
@@ -147,11 +148,14 @@ function notifyIfAway(reqs: PendingJoinRequest[]): void {
     notified.add(r.requestId);
     if (!away) continue;
     try {
-      new Notification(`${r.name} wants to join your session`, {
+      const n = new Notification(`${r.name} wants to join your session`, {
         body: 'Open CardMirror to approve or deny.',
         // Tournament mode: no sound in the middle of a round.
         silent: tournamentModeOn(),
       });
+      // Clicking it brings up THIS window, minimized or not: with several
+      // open, the card with Approve is only in the one with the session.
+      n.onclick = () => void getElectronHost()?.focusSelf();
     } catch {
       /* notifications off: the card is still there */
     }

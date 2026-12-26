@@ -3281,6 +3281,15 @@ ipcMain.handle('host:list-windows', async (event) => {
     }));
 });
 
+ipcMain.handle('host:focus-self', (event) => {
+  const win = BrowserWindow.fromWebContents(event.sender);
+  if (!win || win.isDestroyed()) return false;
+  if (win.isMinimized()) win.restore();
+  win.show();
+  win.focus();
+  return true;
+});
+
 ipcMain.handle('host:focus-window', async (_event, windowId: unknown) => {
   if (typeof windowId !== 'number') return false;
   const win = BrowserWindow.fromId(windowId);
